@@ -1,5 +1,6 @@
 // GoogleLogin.js
 import React from 'react';
+import { LogIn } from "lucide-react";
 import { signInWithPopup } from "firebase/auth";
 import { auth, googleProvider } from "./firebase";
 
@@ -14,7 +15,13 @@ function GoogleLogin() {
     }
   };
 
-  return <span className="link-style" onClick={handleLogin}>Sign in with Google</span>;
+  return (
+    <button type="button" className="primary sign-in" onClick={handleLogin}>
+      <LogIn className="icon" aria-hidden="true" />
+      <span className="sign-in-long">Sign in with Google</span>
+      <span className="sign-in-short">Sign in</span>
+    </button>
+  );
 }
 
 export default GoogleLogin;

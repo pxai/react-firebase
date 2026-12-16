@@ -5,7 +5,7 @@ function AboutPage() {
   return (
     <div>
       <h1><Info className="icon" aria-hidden="true" />About Page</h1>
-      <p>Txokas.com a game by Pello &amp; Josu</p>
+      <p>Txokas, a game by Pello &amp; Josu</p>
     </div>
   );
 }

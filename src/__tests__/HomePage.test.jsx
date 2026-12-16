@@ -21,31 +21,12 @@ const renderPage = () =>
   );
 
 describe('HomePage', () => {
-  test('renders the game and the stage list', () => {
+  test('shows the fixed training stages by default, plus your stages', () => {
     renderPage();
 
-    expect(screen.getByTestId('game')).toBeInTheDocument();
-    expect(screen.getByText('MyStagesList Mock')).toBeInTheDocument();
-  });
-
-  test('shows the fixed training stages, not the editor', () => {
-    renderPage();
-
+    expect(screen.getByRole('heading', { name: /train/i })).toBeInTheDocument();
     expect(screen.getByTestId('game')).toHaveAttribute('data-mode', 'play-fixed');
-  });
-
-  test('links to the latest stages by other players', () => {
-    renderPage();
-
-    expect(screen.getByRole('link', { name: /play latest stages/i }))
-      .toHaveAttribute('href', '/stages');
-  });
-
-  test('links to the editor', () => {
-    renderPage();
-
-    expect(screen.getByRole('link', { name: /build your own/i }))
-      .toHaveAttribute('href', '/build');
+    expect(screen.getByText('MyStagesList Mock')).toBeInTheDocument();
   });
 
   test('does not offer a save form with no stage to save', () => {

@@ -1,0 +1,379 @@
+/* Arcade theme: the "Press Start 2P" pixel font everywhere, square corners, and
+ * stepped (pixelated) borders on buttons and panels.
+ *
+ * Imported last (App.jsx) so it overrides index.css / App.css without
+ * !important. The font is loaded in index.html.
+ *
+ * Pixel borders: no CSS border. Four hard box-shadows, one per side, offset by
+ * --px, draw an outline whose corners are missing one "pixel", the classic
+ * 8-bit notched corner. Each element sets --edge for its outline colour. An
+ * inset shadow along the bottom gives buttons their raised, pressable look.
+ */
+
+:root {
+  --px: 4px;
+  --pixel-font: "Press Start 2P", ui-monospace, monospace;
+  font-family: var(--pixel-font);
+  /* The face is wide and tall for its size: 12px reads like ~16px text. */
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+body,
+button,
+input,
+textarea,
+select {
+  font-family: var(--pixel-font);
+}
+
+/* Single-weight face: bold would only be smeared by synthesis. */
+h1, h2, h3, button, .button-link, .name, strong, b {
+  font-weight: 400;
+}
+
+h1 {
+  font-size: 22px;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+h2 {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.hint,
+.sub,
+.rating-summary,
+footer {
+  font-size: 10px;
+  line-height: 2;
+}
+
+.name {
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* --- pixel outline -------------------------------------------------------- */
+
+button:not(.star-button),
+.button-link,
+.panel,
+.stage-card,
+.game-frame,
+.user-chip,
+.badge {
+  border: none;
+  border-radius: 0;
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--edge, var(--ink-line)),
+    0 var(--px) 0 0 var(--edge, var(--ink-line)),
+    calc(-1 * var(--px)) 0 0 0 var(--edge, var(--ink-line)),
+    var(--px) 0 0 0 var(--edge, var(--ink-line));
+}
+
+/* --- buttons -------------------------------------------------------------- */
+
+button:not(.star-button),
+.button-link {
+  /* A light outline: on this dark page a dark one disappears. */
+  --edge: #d6e6ec;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: var(--px);
+  padding: 10px 14px 12px;
+  font-size: 11px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--text);
+  background-color: var(--ink-line);
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--edge),
+    0 var(--px) 0 0 var(--edge),
+    calc(-1 * var(--px)) 0 0 0 var(--edge),
+    var(--px) 0 0 0 var(--edge),
+    inset 0 calc(-1 * var(--px)) 0 0 rgba(0, 0, 0, 0.35),
+    inset var(--px) var(--px) 0 0 rgba(255, 255, 255, 0.12);
+  transition: none;
+}
+
+button:not(.star-button):hover,
+.button-link:hover {
+  background-color: var(--sky-dim);
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* Pressed: sink by the height of the bottom shade. */
+button:not(.star-button):active:not(:disabled),
+.button-link:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--edge),
+    0 var(--px) 0 0 var(--edge),
+    calc(-1 * var(--px)) 0 0 0 var(--edge),
+    var(--px) 0 0 0 var(--edge),
+    inset 0 var(--px) 0 0 rgba(0, 0, 0, 0.35);
+}
+
+button.primary,
+.button-link:not(.ghost) {
+  background-color: var(--sky);
+  color: var(--ink);
+}
+
+button.primary:hover,
+.button-link:not(.ghost):hover {
+  background-color: var(--accent);
+  color: var(--ink);
+}
+
+.button-link.ghost {
+  background-color: var(--ink-soft);
+  color: var(--text);
+}
+
+button.danger:hover {
+  background-color: var(--danger);
+  color: var(--text);
+}
+
+button:focus-visible,
+.button-link:focus-visible {
+  outline: var(--px) solid var(--accent);
+  outline-offset: calc(var(--px) * 2);
+}
+
+/* --- header --------------------------------------------------------------- */
+
+.brand-mark {
+  border-radius: 0;
+}
+
+button .icon,
+.button-link .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.icon-button {
+  width: auto;
+  height: auto;
+  padding: 8px;
+}
+
+.sign-in {
+  font-size: 10px;
+}
+
+/* Not one of the three modes, so it stays quiet next to them. */
+button.primary.sign-in {
+  background-color: transparent;
+  color: var(--text);
+}
+
+button.primary.sign-in:hover {
+  background-color: var(--ink-line);
+  color: var(--text);
+}
+
+.user-chip {
+  margin: 0 var(--px);
+  padding: 3px 10px 3px 3px;
+  font-size: 10px;
+}
+
+.user-chip img,
+.avatar-fallback {
+  border-radius: 0;
+  image-rendering: pixelated;
+}
+
+.badge {
+  --edge: transparent;
+  padding: 3px 6px;
+  font-size: 8px;
+  line-height: 1.4;
+  vertical-align: 2px;
+}
+
+/* --- panels, cards, fields ------------------------------------------------ */
+
+.panel,
+.stage-card,
+.game-frame {
+  --edge: var(--ink-line);
+  margin-left: var(--px);
+  margin-right: var(--px);
+}
+
+.stage-row,
+.stage-preview,
+.stage-preview img,
+.status {
+  border-radius: 0;
+}
+
+input,
+textarea {
+  border-radius: 0;
+  border-width: 3px;
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.field label {
+  font-size: 10px;
+  letter-spacing: 0;
+}
+
+.switch-track,
+.switch-thumb {
+  border-radius: 0;
+}
+
+/* --- the three mode buttons (header) ------------------------------------- */
+
+.nav-links {
+  gap: 10px;
+}
+
+.button-link.mode-nav {
+  margin: var(--px);
+  padding: 8px 12px 10px;
+  font-size: 10px;
+}
+
+.button-link.mode-nav.train {
+  background-color: var(--sky);
+  color: var(--ink);
+}
+
+.button-link.mode-nav.latest {
+  background-color: var(--accent);
+  color: var(--ink);
+}
+
+.button-link.mode-nav.build {
+  background-color: var(--ink-soft);
+  color: var(--text);
+}
+
+.button-link.mode-nav:hover {
+  filter: brightness(1.12);
+}
+
+.button-link.mode-nav.train:hover {
+  background-color: var(--sky);
+}
+
+.button-link.mode-nav.latest:hover {
+  background-color: var(--accent);
+}
+
+.button-link.mode-nav.build:hover {
+  background-color: var(--ink-soft);
+}
+
+/* The page you are on: held down, with a yellow-white outline. */
+.button-link.mode-nav.is-active {
+  --edge: #fff4d1;
+  transform: translateY(2px);
+  box-shadow:
+    0 calc(-1 * var(--px)) 0 0 var(--edge),
+    0 var(--px) 0 0 var(--edge),
+    calc(-1 * var(--px)) 0 0 0 var(--edge),
+    var(--px) 0 0 0 var(--edge),
+    inset 0 var(--px) 0 0 rgba(0, 0, 0, 0.3);
+}
+
+.button-link.mode-nav.latest.is-active {
+  --edge: #ffffff;
+}
+
+@media (max-width: 640px) {
+  :root {
+    font-size: 11px;
+  }
+
+  h1 {
+    font-size: 17px;
+  }
+
+  .nav-links {
+    gap: 4px;
+  }
+
+  .button-link.mode-nav {
+    padding: 8px 9px 10px;
+  }
+}
+
+/* Three buttons + sign-in leave no room for the word mark on small phones. */
+@media (max-width: 419px) {
+  .brand-name {
+    display: none;
+  }
+}
+
+/* --- profile -------------------------------------------------------------- */
+
+a.user-chip {
+  padding: 3px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.user-chip:hover {
+  --edge: var(--accent);
+  text-decoration: none;
+}
+
+.avatar-fallback {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.avatar-fallback.big {
+  width: 64px;
+  height: 64px;
+  font-size: 20px;
+  flex: none;
+}
+
+.profile-id {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.profile-id p {
+  margin: 0;
+}
+
+.profile-panel {
+  max-width: 560px;
+}
+
+.hint.is-error-text {
+  color: var(--danger);
+}
+
+.hint.is-ok-text {
+  color: var(--ok);
+}
+
+a.author {
+  color: var(--sky);
+}
+
+/* Master mute, in the header. While muted it stays visibly switched on. */
+.mute-button.is-muted {
+  background-color: var(--ink-line);
+  color: var(--accent);
+}

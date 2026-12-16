@@ -5,6 +5,8 @@ import './App.css';
 import { db } from './firebase';
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import StagePreview, { stageElements } from './StagePreview';
+import { RatingSummary } from './StarRating';
+import AuthorLabel from './AuthorLabel';
 
 // The newest stages from everyone, as a playable gallery.
 //
@@ -12,6 +14,11 @@ import StagePreview, { stageElements } from './StagePreview';
 // too), so ordering on it will not silently drop older documents the way
 // orderBy does when the field is missing.
 const HOW_MANY = 24;
+// Unpublished stages are filtered out here rather than in the query: stages
+// saved before the `published` flag existed have no such field, and a
+// Firestore where() on it would silently drop them. Fetch extra so a few
+// unpublished ones do not leave the gallery short.
+const FETCH = HOW_MANY * 3;
 
 function LatestStagesPage() {
   const navigate = useNavigate();
@@ -23,14 +30,17 @@ function LatestStagesPage() {
     const loadStages = async () => {
       try {
         const snapshot = await getDocs(
-          query(collection(db, 'stages'), orderBy('createdAt', 'desc'), limit(HOW_MANY))
+          query(collection(db, 'stages'), orderBy('createdAt', 'desc'), limit(FETCH))
         );
 
         if (cancelled) return;
 
         setState({
           status: 'ready',
-          stages: snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() })),
+          stages: snapshot.docs
+            .map((entry) => ({ id: entry.id, ...entry.data() }))
+            .filter((stage) => stage.published !== false)
+            .slice(0, HOW_MANY),
         });
       } catch (error) {
         console.error('Error loading the latest stages:', error);
@@ -101,9 +111,12 @@ function LatestStagesPage() {
                 <div className="stage-card-body">
                   <span className="name">{stage.name || 'Untitled stage'}</span>
                   <span className="sub">
-                    {stage.userName ? `by ${stage.userName} · ` : ''}
+                    {(stage.authorHandle || stage.authorInitials || stage.userName) && (
+                      <>by <AuthorLabel stage={stage} /> · </>
+                    )}
                     {count} element{count === 1 ? '' : 's'}
                   </span>
+                  <RatingSummary stage={stage} />
                   {stage.description && <p className="sub">{stage.description}</p>}
                 </div>
 
@@ -125,7 +138,7 @@ function LatestStagesPage() {
       )}
 
       <p className="hint">
-        <Link to="/"><ArrowLeft className="icon" aria-hidden="true" />Back to the game</Link>
+        <Link to="/"><ArrowLeft className="icon" aria-hidden="true" />Train</Link>
         {' · '}
         <Link to="/build"><Hammer className="icon" aria-hidden="true" />Build your own</Link>
       </p>

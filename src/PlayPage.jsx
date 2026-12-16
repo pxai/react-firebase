@@ -6,6 +6,8 @@ import { db } from './firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import Game from './Game';
 import StagePreview from './StagePreview';
+import RateStage from './RateStage';
+import { RatingSummary } from './StarRating';
 import { PLAY_KEY } from '../game/src/stage_io.js';
 import { recordStageOpen, recordStageAttempt, parseAttemptMessage } from './analytics';
 
@@ -95,6 +97,7 @@ function PlayPage() {
         <p className="hint">
           {stage?.description || 'Drag the ball back and let go.'}
         </p>
+        {stage && <RatingSummary stage={stage} />}
       </div>
 
       {status === 'loading' && (
@@ -130,6 +133,13 @@ function PlayPage() {
       {/* Mounted only once the stage is in localStorage: the game reads it
           during boot, so an earlier iframe would load the previous stage. */}
       {status === 'ready' && <Game mode="play" />}
+
+      {status === 'ready' && (
+        <RateStage
+          stage={stage}
+          onRated={(totals) => setState((prev) => ({ ...prev, stage: { ...prev.stage, ...totals } }))}
+        />
+      )}
 
       <p className="hint">
         <Link to="/save"><ArrowLeft className="icon" aria-hidden="true" />Back to your stages</Link>

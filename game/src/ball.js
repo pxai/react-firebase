@@ -1,5 +1,9 @@
 export default class Ball {
-    constructor (scene, x, y) {
+    // `preview: true` is the editor's ball: drawn on its spring but inert. It
+    // cannot be dragged or thrown, and no mouse spring is added, so clicking on
+    // it while building does nothing but the usual place/delete.
+    constructor (scene, x, y, { preview = false } = {}) {
+        this.preview = preview;
         this.x = x;
         this.y = y;
         this.scene = scene;
@@ -20,7 +24,13 @@ export default class Ball {
         });
         this.springSprite = scene.add.sprite((this.body1.x + this.fireball.x) / 2, (this.body1.y + this.fireball.y) / 2, "rotator");
 
-       this.mouseSpring = this.scene.matter.add.mouseSpring();
+        if (preview) {
+            // Pinned where it hangs at rest: with no way to fire it, there is
+            // nothing for gravity or the spring to do but bounce it around.
+            this.fireball.setStatic(true);
+        } else {
+            this.mouseSpring = this.scene.matter.add.mouseSpring();
+        }
 
         this.readyToFire = false;
         this.firing = false;
@@ -29,7 +39,7 @@ export default class Ball {
         this.showSpring = false;
         this.scene.time.delayedCall(100, () => {this.showSpring = true}, null, this)
         this.init();
-        this.setDrag()
+        if (!preview) this.setDrag()
     }
 
     setDrag() {
@@ -82,6 +92,10 @@ export default class Ball {
 
     update () {
         if (this.dead || this.scene?.gameOver) return;
+        if (this.preview) {
+            this.renderSpring();
+            return;
+        }
         if (this.scene.pointer.isDown) {
             if (this.scene.pointer.leftButtonDown() && this.isDragging) {
                 this.readyToFire = true;
@@ -151,7 +165,7 @@ export default class Ball {
         this.scene.matter.world.remove(this.spring);
         this.graphics?.destroy();
         this.springSprite.destroy();
-        this.scene.matter.world.remove(this.mouseSpring.constraint);
+        if (this.mouseSpring) this.scene.matter.world.remove(this.mouseSpring.constraint);
         this.scene.matter.world.remove(this.body1)
         this?.fireball.destroy()
     }

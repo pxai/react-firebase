@@ -8,13 +8,16 @@
 // The `signedIn` flag lets you split the two without identifying anybody.
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from './firebase';
+import { realUser } from './authUser';
 import { CHANNEL, ATTEMPT } from '../game/src/telemetry.js';
 
 export const STAGE_OPENS = 'stage_opens';
 export const STAGE_ATTEMPTS = 'stage_attempts';
 
 const identity = () => {
-  const uid = auth.currentUser?.uid;
+  // Anonymous sessions (created when someone rates a stage) stay anonymous
+  // here too: no uid, signedIn false.
+  const uid = realUser(auth.currentUser)?.uid;
   return uid ? { userId: uid, signedIn: true } : { signedIn: false };
 };
 

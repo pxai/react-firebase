@@ -43,13 +43,14 @@ describe('LatestStagesPage', () => {
     expect(limit).toHaveBeenCalledWith(expect.any(Number));
   });
 
-  test('lists stages with their author and a Play button', async () => {
+  test('lists stages with the author\'s initials (never the name) and a Play button', async () => {
     getDocs.mockResolvedValue(
       snapshotOf([
         {
           id: 'one',
           name: 'Castle of doom',
-          userName: 'Josu',
+          // A legacy stage: only the Google name, no initials or handle.
+          userName: 'Josu Arrieta',
           mapData: '[{"x":0,"y":0,"name":"bell"},{"x":64,"y":64,"name":"fireball"}]',
         },
       ])
@@ -58,9 +59,20 @@ describe('LatestStagesPage', () => {
     renderPage();
 
     expect(await screen.findByText('Castle of doom')).toBeInTheDocument();
-    expect(screen.getByText(/by Josu/)).toBeInTheDocument();
+    expect(screen.getByText('JA')).toBeInTheDocument();
+    expect(screen.queryByText(/Josu/)).not.toBeInTheDocument();
     expect(screen.getByText(/2 elements/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
+  });
+
+  test('links the author\'s handle to their page', async () => {
+    getDocs.mockResolvedValue(
+      snapshotOf([{ id: 'h', name: 'Handled', authorHandle: 'josu', authorInitials: 'JA', mapData: null }])
+    );
+
+    renderPage();
+
+    expect(await screen.findByRole('link', { name: '@josu' })).toHaveAttribute('href', '/josu');
   });
 
   test('will not offer to play a stage with no layout', async () => {

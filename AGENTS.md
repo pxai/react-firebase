@@ -154,6 +154,39 @@ is the only thing that builds it:
 scene was never started, and waking it leaves a dead black canvas. In that case
 `goBack()` sends the parent page to `/save` instead.
 
+### Sound: master mute (site) + volume slider (game)
+Two levels, one shared setting in `game/src/audio_settings.js` (plain module;
+the site imports it as `../game/src/audio_settings.js`):
+
+- `txokas.muted` (`'1'`/`'0'`): the speaker button in the navbar
+  (`src/MuteButton.jsx`), and the speaker icon in the game.
+- `txokas.volume` (0–1, default 0.7): the slider in the game. Muting never
+  changes it, so unmuting restores the chosen level.
+
+Both are in localStorage, which the site and the same-origin game iframe share.
+A change made in one document reaches the other as a `storage` event; within
+the same document `setMuted`/`setVolume` dispatch `txokas:audio` instead.
+`onAudioSettingsChange` listens to both.
+
+In the game, the control is the `hud` scene (`game/src/hud.js`), drawn at the
+bottom of the right gutter. The bootloader `launch`es it once and nothing stops
+it. It is **last in init.js's scene list**, which keeps it drawn and hit-tested
+above every other scene: clicks on it do not reach the scene below (the splash
+and outro start the game on any click). It sets Phaser's **global**
+`this.sound.mute`/`volume`, so scenes need no changes; per-sound volumes in
+`playMusic` etc. are multiplied by it.
+
+The site's own button clicks (`src/uiSounds.js`) follow the same setting: a
+soft toy-brick click synthesised with Web Audio (no files), randomised on every
+press, from one delegated `click` listener that `App.jsx` installs. It reacts
+to `button`, `.button-link` and `[role="button"]`, so new buttons get it for
+free. The AudioContext is created on the first click (a user gesture).
+Clicks inside the game iframe never reach it.
+
+Headless Chrome with `--screenshot` stays on the game's loading bar forever. To
+see the game headless, drive Chrome over the DevTools protocol and wait a few
+seconds before capturing.
+
 ---
 
 ## 3. Firebase
@@ -161,15 +194,31 @@ scene was never started, and waking it leaves a dead black canvas. In that case
 - Project: **`cafe-126bd`** (`.firebaserc` default). Hosting serves `dist/` with
   a catch-all rewrite to `/index.html` (needed for React Router).
 - Firestore collection **`stages`**, documents shaped:
-  `{ name, description, mapData, userId, userEmail, userName, createdAt }`
+  `{ name, description, mapData, userId, authorInitials, authorHandle?, createdAt }`
   plus `updatedAt` once edited. `mapData` is the JSON **string** from
   `localStorage`, not a parsed array — it is passed through untouched in both
   directions, which is what lets the game do the coordinate conversion.
   (Older documents may have a `stage` field; nothing reads it.)
+- **`published`** (boolean) is set by the switch on the save form; new stages
+  default to `false`. Documents saved before the flag existed **have no field and
+  count as published** — always test `published !== false`, never `=== true`.
+  For the same reason `LatestStagesPage` filters client-side (fetches 3× and
+  slices) instead of `where('published', '==', true)`, which would drop every
+  legacy stage. It is gallery visibility (listed/unlisted), **not access
+  control**: rules still allow public read, so `/play/:id` works for anyone with
+  the link. Making it private would need a rules check plus a query filter the
+  rules can verify, which means backfilling the field on old documents first.
 - Auth: email/password + Google provider (`src/firebase.js`), but the
   `Login`/`Register`/`GoogleLogin`/`Logout`/`AuthStatus` components are **not
   mounted** in `App.jsx` or `NavBar.jsx` — there is no sign-in UI on the routes.
   Pages only *observe* auth via `onAuthStateChanged`.
+- `VITE_FIREBASE_AUTH_DOMAIN` is **`txokas.com`**, not `cafe-126bd.firebaseapp.com`.
+  Firebase Hosting serves the auth handler at `https://txokas.com/__/auth/handler`,
+  so Google's account picker shows "Ir a txokas.com" instead of the default domain.
+  This only works because the Google Cloud OAuth web client lists
+  `https://txokas.com/__/auth/handler` as an authorized redirect URI and
+  `txokas.com` is in Firebase Auth → Authorized domains. Change any of the three
+  and Google sign-in breaks with `redirect_uri_mismatch` / `auth/unauthorized-domain`.
 
 ### Analytics collections
 Two write-only collections, both written from the client:
@@ -211,6 +260,22 @@ Two things to know before trusting the numbers:
   cannot avoid that. If the numbers ever need to be trustworthy, the real fixes
   are Firebase App Check or moving the write behind a Cloud Function.
 
+### Bot protection (App Check + reCAPTCHA Enterprise)
+`src/firebase.js` starts **Firebase App Check** with the score-based (invisible)
+reCAPTCHA Enterprise provider when `VITE_RECAPTCHA_SITE_KEY` is set. No challenge
+is ever shown. `AddStageForm` calls `verifyHuman()` before create/update so a
+failed check shows a readable error instead of "insufficient permissions".
+
+- The client check is UX. **Real enforcement is the Firestore App Check toggle**
+  in the Firebase console, which applies to *all* Firestore requests (reads,
+  analytics writes too), not just stage writes. Rules cannot see App Check, so
+  there is no per-collection option short of a Cloud Function.
+- Without the env var App Check is not started (tests mock `../firebase` anyway).
+- In `npm run dev` the SDK uses a debug token printed to the browser console;
+  register it under App Check → Apps → Manage debug tokens, or local writes fail
+  once enforcement is on.
+- `VITE_RECAPTCHA_SITE_KEY` is also a GitHub secret read by `ci.yml`.
+
 ### Who may edit a stage
 **Only the author.** `/save/:id` is the editing screen and it is reachable by
 URL, so it checks ownership itself:
@@ -236,46 +301,72 @@ Two bugs that produced this, both worth not repeating:
    check that `EditStageForm` had (`data.userId !== currentUserId`). Nothing
    replaced it until this was reported.
 
-### Firestore rules these four collections need
-Not written to `firestore.rules` on purpose — see the landmines below — but this
-is the shape required:
+### Ratings (1–5 stars, anonymous allowed)
+- **Data:** each vote is `stages/{stageId}/ratings/{uid}` = `{ stars, updatedAt }`.
+  The stage document keeps running totals `ratingSum` / `ratingCount`, so lists
+  show averages with no extra reads (`src/rating.js` → `ratingSummary`). Legacy
+  stages have neither field = "No ratings yet".
+- **Anonymous voters** get an invisible Firebase **Anonymous Auth** session on
+  their first vote (`src/ratingsApi.js`), never on page load. One vote per
+  browser, changeable. Needs the *Anonymous* provider enabled in Firebase Auth.
+  App Check / reCAPTCHA (`verifyHuman()`) is the bot control.
+- ⚠️ **An anonymous session is a non-null `auth.currentUser`.** Anything that
+  means "signed in with Google" must use `realUser()` from `src/authUser.js`
+  (header, `Your stages`, save page, `AddStageForm`, analytics identity).
+- **Vote + totals are one transaction**, and the rules check each side against
+  the other with `getAfter`, so the average cannot be forged. Authors cannot rate
+  their own stage. Votes are readable only by their owner and never deleted.
+- Deleting a stage leaves its `ratings` subcollection behind (client SDKs cannot
+  delete subcollections). Harmless; clean up with an admin script if it matters.
+- `src/RateStage.jsx` (panel) vs `src/ratingsApi.js` (data): **not** named
+  `rateStage.js`, because on macOS's case-insensitive filesystem it collides with
+  `RateStage.jsx` and the Vite build fails to resolve the import.
 
-    rules_version = '2';
-    service cloud.firestore {
-      match /databases/{database}/documents {
-        match /stages/{stage} {
-          allow read: if true;
-          allow create: if request.auth != null
-                        && request.auth.uid == request.resource.data.userId;
-          allow update, delete: if request.auth != null
-                        && request.auth.uid == resource.data.userId;
-        }
-        // Write-only from the client: read them from the console or an admin
-        // script, never from the site, or the uid list becomes public.
-        match /stage_opens/{row}    { allow create: if true; allow read, update, delete: if false; }
-        match /stage_attempts/{row} { allow create: if true; allow read, update, delete: if false; }
-      }
-    }
+### Profiles, handles and author privacy
+- **Nobody's Google name, photo or email is shown or stored publicly.** The
+  header chip shows initials (`initialsOf`, first + last word; email → local
+  part) and links to `/profile`. Stages show `@handle` (linking to the player
+  page) or initials (`AuthorLabel.jsx`).
+- **Stages used to store `userName` and `userEmail`** on publicly readable
+  documents. New writes never do, the rules refuse any author write that still
+  has them, and `MyStageList` cleans an author's legacy stages in the
+  background every time they view their list (`refreshMyStages`). Stages whose
+  authors never sign in again keep the old fields until an admin script removes
+  them; the UI never renders them (legacy initials are derived from `userName`).
+- **Data:** `users/{uid} = { handle, updatedAt }`, `handles/{handle} = { uid }`.
+  Both public. The handle doc id is the uniqueness guarantee; claiming/changing
+  is one transaction (`profileApi.claimHandle`) and the rules cross-check both
+  docs with `getAfter`, so a handle can't be double-held or left orphaned. Old
+  handles are released on change.
+- **Handles are URLs:** `txokas.com/<handle>` via the catch-all `/:handle` route
+  (`UserPage`, published stages only). Static routes always win; `RESERVED` in
+  `src/handles.js` keeps handles off route names. **Adding a route? Add its
+  first segment to `RESERVED` and to `reservedHandles()` in firestore.rules** —
+  `handles.test.js` fails if the two lists drift.
+- Format: `^[a-z0-9][a-z0-9_-]{2,19}$`, lowercase (input is normalised, a
+  leading `@` dropped). Anonymous (rating-only) sessions cannot claim one.
+- `authorHandle` on a stage must equal the author's current handle (rules check
+  `users/{uid}`), so nobody can attribute a stage to someone else. After a
+  handle change `refreshMyStages` rewrites the author's stages in batches of 10
+  (tested against the rules' per-request document-access limit).
 
-`stages` needs public **read** because `/stages` lists everyone's stages and
-`/play/:id` loads one that may not be yours.
+### Firestore rules (`firestore.rules`)
+`firestore.rules` is now the **complete, tested** rule set (stages, ratings,
+analytics). It used to be a deny-all placeholder while the live rules were
+edited in the console. **Before deploying it, diff against the console rules**
+in case the live ones grew something not recorded here.
 
-### ⚠️ Two deployment landmines
-
-1. **`firestore.rules` in this repo denies everything**
-   (`allow read, write: if false`), yet the live app reads and writes `stages`.
-   The live rules were clearly changed elsewhere (console) and never synced back.
-   **Do not deploy these rules — it would break the live site.** Fix the file to
-   match reality *before* putting rules into any automated deploy.
-2. **`firebase.json` has no `firestore` section**, so `firebase deploy` today
-   only deploys hosting. That is currently what saves you from landmine #1.
-
-When the rules file is eventually fixed, `/stages` sets the requirement: it
-reads the whole `stages` collection, not just the signed-in user's documents,
-and `/play/:id` reads a single stage that may belong to someone else. So the
-rules need public (or at least signed-in) **read** on `stages`, with **write**
-limited to `request.auth.uid == resource.data.userId`. Anything stricter on read
-and the gallery shows its "not readable with the current rules" message.
+- Tested against the emulator: `npm run test:rules` (29 tests in
+  `rules-tests/firestore.rules.spec.mjs`; Java required). Uses
+  `firebase.rules-test.json` because the emulator refuses a rules file outside
+  the config's directory. Plain `node:test` + `.mjs` so Jest never runs it.
+- The standalone `firebase` binary bundles its own Node 18 and runs
+  `emulators:exec` scripts with it, hence `"$npm_node_execpath"` in the script.
+- `@firebase/rules-unit-testing` is pinned to **v4**: v5+ needs `firebase` 13.
+- `firebase.json` still has no `firestore` section, so `firebase deploy` only
+  deploys hosting. Deploy rules deliberately: paste into the console, or add
+  `"firestore": { "rules": "firestore.rules" }` and run
+  `firebase deploy --only firestore:rules`.
 
 ---
 
@@ -398,6 +489,12 @@ Consequences worth knowing:
   stale committed bundle. Useful only when working purely on the React side.
 - `npm run preview` serves `dist/`, so it needs `npm run build:all` first or it
   too shows a stale game.
+
+**`vite preview` proxies `/game/` too** (it inherits `server.proxy`), so a
+preview without the game dev server running returns 502 for every `/game/...`
+URL even though `dist/game/` is there. The site must never reference game
+assets by `/game/...` URL: the header logo imports the bell sprite from
+`game/assets/images/bell.png` through CSS so Vite bundles it.
 
 ### Build-order footgun
 `game/vite.config.js` builds to `../public/game` with `emptyOutDir: true`, and
@@ -554,6 +651,12 @@ The old method was called `renderDebug()` and also held a "pulled further than
 `undefined` unless `fireball.ready` is set, and nothing ever sets it. That rule
 was not reinstated — turning it on changes how the game plays.
 
+**In the editor the ball is inert.** `GameBuilder.addBall` passes
+`{ preview: true }`: the fireball is static, not draggable, has no mouse spring,
+and `update()` only draws the coil. Throwing it is what the play test is for.
+Without this, dragging the ball while building fired it across the stage and
+restarted the builder scene 3 s later.
+
 **Loose end:** `Ball.springSprite` is a `rotator` sprite placed once at the
 midpoint between the anchor and the ball, and never moved again. It looks like
 an abandoned attempt at drawing the spring (`spring.js`, also unused, does the
@@ -579,13 +682,32 @@ Routes (`src/App.jsx`):
 
 | Route | Page | Notes |
 |---|---|---|
-| `/` | `HomePage` | the fixed stages + your stage list |
+| `/` | `HomePage` | **Train** (default page): the fixed stages (`<Game />`, no mode) + your stage list |
+| `/train` | redirect to `/` | kept for old links |
 | `/build` | `BuildPage` | editor, empty |
 | `/build?continue=1` | `BuildPage` | editor, resuming the draft |
 | `/save` | `SaveBuildPage` | save the stage just built |
 | `/save/:id` | `SaveBuildPage` | edit a stored stage (same component) |
 | `/play/:id` | `PlayPage` | play a stored stage |
 | `/stages` | `LatestStagesPage` | the newest stages from **all** users, playable |
+| `/profile` | `ProfilePage` | choose / change your handle |
+| `/:handle` | `UserPage` | a player's public page (catch-all, so unknown paths land here) |
+
+**Arcade theme — `src/pixel.css`.** Imported *last* in `App.jsx`, so it
+overrides `index.css`/`App.css` by order, not `!important`. It sets the
+"Press Start 2P" Google Font (loaded in `index.html`) on everything, shrinks the
+root to 12px (the face reads large; small text is pinned at ~10px, never below
+8px), and gives buttons, button-links, the active nav item, panels and cards
+square corners with **stepped pixel borders**. The header's three modes are
+`.button-link.mode-nav` in fixed colours (Train sky, Play latest accent, Build
+dark), always visible (building works signed out; only saving needs an
+account); the current one is drawn pressed. Sign-in is deliberately quiet
+(transparent) so it doesn't read as a fourth mode. The pixel borders are four hard `box-shadow`s, one per
+side, offset by `--px`, coloured by `--edge`. That leaves the corners notched.
+Buttons use a light edge on purpose (a dark one vanishes on the dark page).
+Star buttons are excluded (`:not(.star-button)`). Note `App.css` defines
+`.button-link` twice and the second says `display: inline-block`; pixel.css
+re-asserts `inline-flex`, and `.mode-button` needs an explicit `display: flex`.
 
 `src/index.css` holds the theme as CSS variables on `:root` (`--sky` is the
 builder's own camera colour, `0x62a2bf`); `src/App.css` holds layout. **The file
@@ -689,6 +811,15 @@ with no margin, and the Phaser config sets `backgroundColor` to the same value
 so neither the gutters nor any `Scale.FIT` letterboxing reads as a different
 surface. Remember this file is the game's vite entry point, so the built
 `public/game/index.html` inherits whatever it says.
+
+**Mobile sizing.** The iframe's `width="1024" height="800"` attributes are only
+the desktop size. `.game-frame iframe` in `App.css` gives it `max-width: 100%`
+plus `height: auto; aspect-ratio: 1024 / 800`, so the height shrinks with the
+width. Without that, a phone got an 800px-tall iframe with the scaled-down game
+centred in it, below the fold. Belt and braces, the game itself only centres
+horizontally (`Scale.CENTER_HORIZONTALLY`, `#container` `align-items:
+flex-start`), so any spare height falls below the canvas, never above it. If
+the canvas size in `layout.js` changes, update the aspect ratio too.
 
 `MyStageList.jsx` gives each stage **Play / Edit / Delete**. Delete arms in
 place rather than calling `window.confirm`, which browsers can suppress. Edit

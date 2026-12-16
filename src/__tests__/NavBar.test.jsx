@@ -42,7 +42,6 @@ jest.mock('../firebase', () => {
 
 // Mock child components to isolate NavBar logic
 jest.mock('../GoogleLogin', () => () => <div>GoogleLogin Mock</div>);
-jest.mock('../AuthStatus', () => () => <div>AuthStatus Mock</div>);
 jest.mock('../Logout', () => () => <div>Logout Mock</div>);
 
 describe('NavBar', () => {
@@ -74,18 +73,40 @@ describe('NavBar', () => {
     }
   };
 
-  test('renders TXOKAS.com link', () => {
+  test('renders the TXOKAS home link, without ".com"', () => {
     render(
       <MemoryRouter>
         <NavBar />
       </MemoryRouter>
     );
-    expect(screen.getByText('TXOKAS.com')).toBeInTheDocument();
-    expect(screen.getByText('TXOKAS.com').closest('a')).toHaveAttribute('href', '/');
+    expect(screen.getByText('TXOKAS')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Txokas home' })).toHaveAttribute('href', '/');
+    expect(screen.queryByText(/\.com/i)).not.toBeInTheDocument();
+  });
+
+  test('always offers Train (the home page), Play latest and Build', () => {
+    render(
+      <MemoryRouter>
+        <NavBar />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Train').closest('a')).toHaveAttribute('href', '/');
+    expect(screen.getByText('Play latest').closest('a')).toHaveAttribute('href', '/stages');
+    expect(screen.getByText('Build').closest('a')).toHaveAttribute('href', '/build');
+  });
+
+  test('marks the current mode', () => {
+    render(
+      <MemoryRouter initialEntries={['/stages']}>
+        <NavBar />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Play latest').closest('a')).toHaveClass('is-active');
+    expect(screen.getByText('Train').closest('a')).not.toHaveClass('is-active');
   });
 
   describe('when user is not logged in', () => {
-    test('renders GoogleLogin component and does not render Build link or AuthStatus/Logout', () => {
+    test('renders GoogleLogin and no Logout', () => {
       render(
         <MemoryRouter>
           <NavBar />
@@ -96,14 +117,12 @@ describe('NavBar', () => {
       // No need to call simulateAuthStateChange(null) if beforeEach handles it.
 
       expect(screen.getByText('GoogleLogin Mock')).toBeInTheDocument();
-      expect(screen.queryByText('Build')).not.toBeInTheDocument();
-      expect(screen.queryByText('AuthStatus Mock')).not.toBeInTheDocument();
       expect(screen.queryByText('Logout Mock')).not.toBeInTheDocument();
     });
   });
 
   describe('when user is logged in', () => {
-    test('renders Build link, AuthStatus, and Logout components, and does not render GoogleLogin', () => {
+    test('renders Build link, the user chip and Logout, and does not render GoogleLogin', () => {
       render(
         <MemoryRouter>
           <NavBar />
@@ -112,12 +131,16 @@ describe('NavBar', () => {
 
       // Simulate user logging in
       act(() => {
-        simulateAuthStateChange({ uid: 'test-user', email: 'test@example.com' });
+        simulateAuthStateChange({ uid: 'test-user', email: 'test@example.com', displayName: 'Ane Etxeberria' });
       });
 
       expect(screen.getByText('Build')).toBeInTheDocument();
       expect(screen.getByText('Build').closest('a')).toHaveAttribute('href', '/build');
-      expect(screen.getByText('AuthStatus Mock')).toBeInTheDocument();
+      // Initials only: no name, no email. The chip opens the profile page.
+      expect(screen.getByText('AE')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Your profile' })).toHaveAttribute('href', '/profile');
+      expect(screen.queryByText(/Ane|Etxeberria/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/test@example\.com/)).not.toBeInTheDocument();
       expect(screen.getByText('Logout Mock')).toBeInTheDocument();
       expect(screen.queryByText('GoogleLogin Mock')).not.toBeInTheDocument();
     });

@@ -26,6 +26,9 @@ export default class Bootloader extends Phaser.Scene {
         this.load.on("complete", () => {
             const params = new URLSearchParams(window.location.search);
 
+            // The volume control: runs alongside every scene from here on.
+            this.scene.launch("hud");
+
             // ?play — play a stage the site put in localStorage for us.
             if (params.has("play")) {
                 this.scene.start("game", {

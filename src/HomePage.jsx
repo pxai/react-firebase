@@ -1,31 +1,21 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { Gamepad2, Play, Hammer } from 'lucide-react';
+import { Dumbbell } from 'lucide-react';
 import './App.css'
 import MyStagesList from './MyStageList';
 import Game from './Game';
 
+// The default page is training: the fixed, hand-made stages that ship with the
+// game (no mode = the game boots into them, see Game.jsx). Play latest and
+// Build are the other two buttons in the header.
 function HomePage() {
   return (
     <>
-      {/* The demo: the fixed training stages. It speaks for itself, so there
-          is no page title above it. */}
-      <Game />
-
-      <div className="panel home-links">
-        <div>
-          <h2><Gamepad2 className="icon" aria-hidden="true" />Stages by players</h2>
-          <p className="hint">Play the newest stages people have built.</p>
-        </div>
-        <div className="actions">
-          <Link className="button-link" to="/stages">
-            <Play className="icon" aria-hidden="true" />Play latest stages
-          </Link>
-          <Link className="button-link ghost" to="/build">
-            <Hammer className="icon" aria-hidden="true" />Build your own
-          </Link>
-        </div>
+      <div className="page-head">
+        <h1><Dumbbell className="icon" aria-hidden="true" />Train</h1>
+        <p className="hint">The original stages. Learn to hit the bell.</p>
       </div>
+
+      <Game />
 
       <div className="panel">
         <MyStagesList />

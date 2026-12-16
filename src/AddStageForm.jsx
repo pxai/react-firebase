@@ -1,10 +1,12 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Save, Tag, AlignLeft, Pencil, CircleAlert, CircleCheck, Loader2 } from "lucide-react";
-import { db, auth } from "./firebase";
+import { Save, Tag, AlignLeft, Pencil, CircleAlert, CircleCheck, Loader2, Globe, Lock } from "lucide-react";
+import { db, auth, verifyHuman } from "./firebase";
 import { collection, addDoc, doc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { DRAFT_KEY } from "../game/src/stage_io.js";
 import { thumbnailFor } from "./stageImage";
+import { realUser } from "./authUser";
+import { authorFields, getProfile } from "./profileApi";
 
 // Saves the stage the editor just built, or updates one that already exists.
 //
@@ -18,6 +20,10 @@ function AddStageForm({ mapData, stage, onSaved }) {
   const [formData, setFormData] = useState({
     name: stage?.name || "",
     description: stage?.description || "",
+    // Stages saved before this flag existed have no field and were always in
+    // the gallery, so only an explicit false means unpublished. New stages
+    // start unpublished: going public is a deliberate choice.
+    published: editing ? stage.published !== false : false,
   });
   const [status, setStatus] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -44,7 +50,8 @@ function AddStageForm({ mapData, stage, onSaved }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const user = auth.currentUser;
+    // An anonymous session (from rating) cannot save stages.
+    const user = realUser(auth.currentUser);
     if (!user) {
       setStatus({ kind: "error", text: "You must be signed in to save a stage." });
       return;
@@ -76,7 +83,24 @@ function AddStageForm({ mapData, stage, onSaved }) {
     // large, so a thumbnail problem can never stop a stage being saved.
     const thumbnail = await thumbnailFor(mapData);
 
+    // Invisible reCAPTCHA (App Check). No challenge is shown; this only fails
+    // when the browser scores as a bot or reCAPTCHA cannot load.
     try {
+      await verifyHuman();
+    } catch (error) {
+      console.error("App Check verification failed:", error);
+      setStatus({ kind: "error", text: "We could not verify this browser. Reload the page and try again." });
+      setSaving(false);
+      return;
+    }
+
+    try {
+      // Public identity only: handle (if chosen) and initials. Updates also
+      // strip the Google name/email that older stages carried; the rules
+      // refuse any author write that still has them.
+      const profile = await getProfile(user.uid);
+      const author = authorFields(user, profile?.handle, { forUpdate: editing });
+
       if (editing) {
         // mapData is deliberately included: editing a stage keeps whatever
         // layout is on screen, which is the one being previewed.
@@ -87,6 +111,8 @@ function AddStageForm({ mapData, stage, onSaved }) {
           // Only written when we have one, so a failed render leaves the
           // existing thumbnail in place rather than blanking it.
           ...(thumbnail ? { thumbnail } : {}),
+          published: formData.published,
+          ...author,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -95,9 +121,9 @@ function AddStageForm({ mapData, stage, onSaved }) {
           description: formData.description,
           mapData,
           ...(thumbnail ? { thumbnail } : {}),
+          published: formData.published,
           userId: user.uid,
-          userEmail: user.email,
-          userName: user.displayName,
+          ...author,
           createdAt: serverTimestamp(),
         });
       }
@@ -141,6 +167,29 @@ function AddStageForm({ mapData, stage, onSaved }) {
           placeholder="How should this stage be played?"
           maxLength={400}
         />
+      </div>
+
+      <div className="field">
+        <label className="switch" htmlFor="stage-published">
+          <input
+            id="stage-published"
+            type="checkbox"
+            role="switch"
+            checked={formData.published}
+            onChange={(e) => setFormData((prev) => ({ ...prev, published: e.target.checked }))}
+          />
+          <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
+          <span className="switch-text">
+            {formData.published
+              ? <><Globe className="icon" aria-hidden="true" />Published</>
+              : <><Lock className="icon" aria-hidden="true" />Not published</>}
+          </span>
+        </label>
+        <p className="hint">
+          {formData.published
+            ? "Listed in Latest stages for everyone to play."
+            : "Hidden from Latest stages. Only people with the link can play it."}
+        </p>
       </div>
 
       <div className="actions">

@@ -5,6 +5,7 @@ import Splash from "./splash";
 import GameBuilder from "./game_builder";
 import Transition from "./transition";
 import Game from "./game";
+import Hud from "./hud";
 import PhaserMatterCollisionPlugin from "phaser-matter-collision-plugin";
 import { MatterGravityFixPlugin } from './matter_gravity_fix';
 import { CANVAS_WIDTH, CANVAS_HEIGHT } from './layout';
@@ -30,7 +31,10 @@ const config = {
     backgroundColor: '#0e1b21',
     scale: {
         mode: Phaser.Scale.FIT,
-        autoCenter: Phaser.Scale.CENTER_BOTH
+        // Horizontally only: if the iframe is ever taller than the scaled
+        // canvas, the game sits at the top instead of floating mid-page
+        // (which on phones pushed it below the fold).
+        autoCenter: Phaser.Scale.CENTER_HORIZONTALLY
     },
     autoRound: false,
     parent: "container",
@@ -60,6 +64,8 @@ const config = {
         Game,
         GameBuilder,
         Outro,
+        // Last, so the volume control draws and takes clicks above every scene.
+        Hud,
     ]
 };
 

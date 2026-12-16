@@ -10,6 +10,6 @@ describe('AboutPage', () => {
 
   test('renders project information text', () => {
     render(<AboutPage />);
-    expect(screen.getByText(/Txokas.com a game by Pello & Josu/i)).toBeInTheDocument();
+    expect(screen.getByText(/Txokas, a game by Pello & Josu/i)).toBeInTheDocument();
   });
 });

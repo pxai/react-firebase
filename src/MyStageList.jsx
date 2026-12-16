@@ -5,6 +5,9 @@ import { collection, query, where, getDocs, deleteDoc, doc } from "firebase/fire
 import { db, auth } from "./firebase";
 import { onAuthStateChanged } from "firebase/auth";
 import { stageElements } from "./StagePreview";
+import { RatingSummary } from "./StarRating";
+import { realUser } from "./authUser";
+import { getProfile, refreshMyStages } from "./profileApi";
 
 // The signed-in user's stages, with the three things you can do to one:
 // play it, edit it, or delete it.
@@ -30,8 +33,16 @@ function MyStageList() {
       const snapshot = await getDocs(
         query(collection(db, "stages"), where("userId", "==", currentUser.uid))
       );
-      setStages(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() })));
+      const loaded = snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
+      setStages(loaded);
       setError(null);
+
+      // Stages saved before handles existed carry the author's Google name and
+      // email on a public document. Clean them (and sync the handle) in the
+      // background; failure only means it is retried next visit.
+      getProfile(currentUser.uid)
+        .then((profile) => refreshMyStages(currentUser, profile?.handle ?? null, loaded))
+        .catch((refreshError) => console.warn("Could not refresh stage authorship:", refreshError));
     } catch (loadError) {
       console.error("Error fetching stages:", loadError);
       setError("Could not load your stages.");
@@ -41,7 +52,9 @@ function MyStageList() {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, (authUser) => {
+      // An anonymous session (from rating a stage) has no stages of its own.
+      const currentUser = realUser(authUser);
       setUser(currentUser);
       loadStages(currentUser);
     });
@@ -102,11 +115,17 @@ function MyStageList() {
             return (
               <li key={stage.id} className={`stage-row ${isConfirming ? "is-confirming" : ""}`}>
                 <div className="meta">
-                  <span className="name">{stage.name || "Untitled stage"}</span>
+                  <span className="name">
+                    {stage.name || "Untitled stage"}
+                    <span className={`badge ${stage.published === false ? "is-private" : "is-public"}`}>
+                      {stage.published === false ? "Not published" : "Published"}
+                    </span>
+                  </span>
                   <span className="sub">
                     {count} element{count === 1 ? "" : "s"}
                     {stage.description ? ` · ${stage.description}` : ""}
                   </span>
+                  <RatingSummary stage={stage} />
                 </div>
 
                 {isConfirming ? (

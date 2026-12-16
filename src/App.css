@@ -2,7 +2,7 @@
   max-width: 1120px;
   margin: 0 auto;
   /* Clears the fixed top bar. */
-  padding: 58px 20px 0;
+  padding: calc(var(--bar-height) + 22px) 20px 0;
   text-align: left;
 }
 
@@ -53,10 +53,18 @@
   overflow: hidden;
 }
 
+/* The width/height attributes are the desktop size. On a narrow screen only
+ * the width used to shrink, leaving an 800px-tall iframe with the scaled-down
+ * game floating in the middle of it (and a scroll to reach it on phones).
+ * aspect-ratio makes the height follow the width. 1024x800 = the canvas,
+ * game/src/layout.js. */
 .game-frame iframe {
   display: block;
   border: none;
+  width: 1024px;
   max-width: 100%;
+  height: auto;
+  aspect-ratio: 1024 / 800;
 }
 
 /* --- save page ------------------------------------------------------------- */
@@ -384,4 +392,200 @@ h2 .icon {
 
 .card {
   padding: 0;
+}
+
+/* Publish toggle on the save form. A real checkbox (role="switch") drives it,
+   so keyboard and screen readers get native behaviour; the track is visual. */
+.field label.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--ink-line);
+  transition: background 0.15s;
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 0.15s;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--ok);
+}
+
+.switch input:checked + .switch-track .switch-thumb {
+  transform: translateX(20px);
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.switch-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.badge.is-public {
+  background: var(--ok);
+  color: var(--ink);
+}
+
+.badge.is-private {
+  background: var(--ink-line);
+  color: var(--text-dim);
+}
+
+/* --- ratings -------------------------------------------------------------- */
+
+.rating-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.rating-summary.is-empty {
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.stars {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+.stars-empty,
+.stars-full {
+  display: inline-flex;
+  gap: 1px;
+  white-space: nowrap;
+}
+
+.stars-full {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+}
+
+.stars .star {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.stars-empty .star {
+  color: var(--ink-line);
+  fill: var(--ink-line);
+}
+
+.stars-full .star {
+  color: var(--accent);
+  fill: var(--accent);
+}
+
+.rating-average {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.rate-panel {
+  margin: 16px 0;
+}
+
+.rate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.rate-head h2 {
+  margin: 0;
+}
+
+.star-input {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.star-button {
+  display: inline-grid;
+  place-items: center;
+  padding: 4px;
+  border: none;
+  background: none;
+  border-radius: 8px;
+  line-height: 0;
+}
+
+.star-button:hover {
+  background: none;
+  border: none;
+}
+
+.star-button .star {
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  color: var(--ink-line);
+  fill: transparent;
+  transition: transform 0.1s, color 0.1s, fill 0.1s;
+}
+
+.star-button.is-on .star {
+  color: var(--accent);
+  fill: var(--accent);
+}
+
+.star-button:not(:disabled):hover .star {
+  transform: scale(1.15);
+}
+
+.star-button:disabled {
+  opacity: 0.6;
 }

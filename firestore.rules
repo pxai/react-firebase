@@ -1,9 +1,160 @@
 rules_version = '2';
 
+// Everything the site needs. NOT deployed by `firebase deploy` (firebase.json
+// has no firestore section): paste into Firebase console → Firestore → Rules,
+// or deploy with `firebase deploy --only firestore:rules` after adding
+// "firestore": { "rules": "firestore.rules" } to firebase.json. See AGENTS.md.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Signed in with a real provider (Google), not the anonymous session a
+    // visitor gets when they rate a stage.
+    function realUser() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function ratingKeys() {
+      return ['ratingSum', 'ratingCount'];
+    }
+
+    // Keep in step with RESERVED in src/handles.js: a handle is also the URL
+    // txokas.com/<handle>, so it must not shadow a route.
+    function reservedHandles() {
+      return ['about', 'admin', 'api', 'assets', 'build', 'game', 'help', 'login',
+              'logout', 'play', 'profile', 'save', 'settings', 'stages', 'train',
+              'txokas', 'u', 'user', 'users', 'www'];
+    }
+
+    function validHandle(handle) {
+      return handle is string
+        && handle.matches('^[a-z0-9][a-z0-9_-]{2,19}$')
+        && !(handle in reservedHandles());
+    }
+
+    function docPath(collection, id) {
+      return /databases/$(database)/documents/$(collection)/$(id);
+    }
+
+    // What an author may put on their own stage about themselves: initials and
+    // their own current handle (checked against users/{uid}, after this
+    // write), never the Google name or email.
+    function authorIdentityOk() {
+      let data = request.resource.data;
+      let profile = docPath('users', request.auth.uid);
+      return !data.keys().hasAny(['userEmail', 'userName'])
+        && (!('authorHandle' in data)
+            || (existsAfter(profile) && getAfter(profile).data.handle == data.authorHandle));
+    }
+
+    // Public profile: just the handle.
+    match /users/{uid} {
+      allow read: if true;
+      allow create, update: if realUser()
+                            && request.auth.uid == uid
+                            && request.resource.data.keys().hasOnly(['handle', 'updatedAt'])
+                            && validHandle(request.resource.data.handle)
+                            && request.resource.data.updatedAt == request.time
+                            && getAfter(docPath('handles', request.resource.data.handle)).data.uid == uid
+                            && (resource == null
+                                || resource.data.handle == request.resource.data.handle
+                                || !existsAfter(docPath('handles', resource.data.handle)));
+      allow delete: if false;
+    }
+
+    // One document per handle: the id is the handle, so two people cannot
+    // hold the same one (a second create is an update, which is refused).
+    match /handles/{handle} {
+      allow read: if true;
+      allow create: if realUser()
+                    && request.resource.data.keys().hasOnly(['uid'])
+                    && request.resource.data.uid == request.auth.uid
+                    && getAfter(docPath('users', request.auth.uid)).data.handle == handle;
+      allow delete: if realUser()
+                    && resource.data.uid == request.auth.uid
+                    && getAfter(docPath('users', request.auth.uid)).data.handle != handle;
+      allow update: if false;
+    }
+
+    match /stages/{stageId} {
+      // Public: /stages lists everyone's stages and /play/:id loads any stage.
+      allow read: if true;
+
+      // Rating totals start absent and only ever change alongside a vote.
+      allow create: if realUser()
+                    && request.auth.uid == request.resource.data.userId
+                    && !request.resource.data.keys().hasAny(ratingKeys())
+                    && authorIdentityOk();
+
+      allow delete: if realUser() && request.auth.uid == resource.data.userId;
+
+      // Either the author editing their stage (never the totals), or anyone
+      // adding/changing their vote together with the matching totals change.
+      // The author branch also requires the result to carry no Google
+      // name/email, so any author edit of a legacy stage must strip them.
+      allow update: if (realUser()
+                        && request.auth.uid == resource.data.userId
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(ratingKeys())
+                        && authorIdentityOk())
+                    || totalsMatchVote(stageId);
+
+      function totalsMatchVote(stageId) {
+        let vote = /databases/$(database)/documents/stages/$(stageId)/ratings/$(request.auth.uid);
+        let before = exists(vote) ? get(vote).data.stars : 0;
+        let after = getAfter(vote).data.stars;
+        return signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(ratingKeys())
+          && request.resource.data.ratingSum == resource.data.get('ratingSum', 0) + after - before
+          && request.resource.data.ratingCount == resource.data.get('ratingCount', 0) + (before == 0 ? 1 : 0);
+      }
+
+      // One vote per visitor (Google or anonymous uid), 1–5 stars, changeable,
+      // never deleted. Each write must move the stage totals by exactly this
+      // vote, checked through getAfter, so the average cannot be forged.
+      match /ratings/{uid} {
+        allow get: if signedIn() && request.auth.uid == uid;
+        allow list, delete: if false;
+
+        function stagePath() {
+          return /databases/$(database)/documents/stages/$(stageId);
+        }
+
+        function validVote() {
+          return signedIn()
+            && request.auth.uid == uid
+            && request.resource.data.keys().hasOnly(['stars', 'updatedAt'])
+            && request.resource.data.stars is int
+            && request.resource.data.stars >= 1
+            && request.resource.data.stars <= 5
+            && request.resource.data.updatedAt == request.time
+            && get(stagePath()).data.userId != uid;
+        }
+
+        function totalsMoveBy(sumDelta, countDelta) {
+          let before = get(stagePath()).data;
+          let after = getAfter(stagePath()).data;
+          return after.get('ratingSum', 0) == before.get('ratingSum', 0) + sumDelta
+            && after.get('ratingCount', 0) == before.get('ratingCount', 0) + countDelta;
+        }
+
+        allow create: if validVote() && totalsMoveBy(request.resource.data.stars, 1);
+        allow update: if validVote()
+                      && totalsMoveBy(request.resource.data.stars - resource.data.stars, 0);
+      }
+    }
+
+    // Analytics: write-only from the client. Read them from the console or an
+    // admin script, never from the site, or the uid list becomes public.
+    match /stage_opens/{row} {
+      allow create: if true;
+      allow read, update, delete: if false;
+    }
+    match /stage_attempts/{row} {
+      allow create: if true;
+      allow read, update, delete: if false;
     }
   }
 }

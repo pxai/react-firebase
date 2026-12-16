@@ -8,6 +8,7 @@ import { doc, getDoc } from "firebase/firestore";
 import AddStageForm from './AddStageForm';
 import MyStagesList from './MyStageList';
 import StagePreview, { stageElements } from './StagePreview';
+import { realUser } from './authUser';
 import { DRAFT_KEY } from '../game/src/stage_io.js';
 
 const readDraft = () => {
@@ -36,7 +37,7 @@ function SaveBuildPage() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
+      setUser(realUser(currentUser));
       setAuthReady(true);
     });
 

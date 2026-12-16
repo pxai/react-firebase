@@ -113,7 +113,8 @@ export default class GameBuilder extends Phaser.Scene {
     }
 
     addBall(x, y) {
-      this.ball = new Ball(this, x, y);
+      // Preview only: the ball is thrown in the play test, never while building.
+      this.ball = new Ball(this, x, y, { preview: true });
     }
 
     showTutorial () {
