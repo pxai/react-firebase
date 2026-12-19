@@ -73,6 +73,16 @@ describe('stages', () => {
     await assertFails(addDoc(collection(google('u1'), 'stages'), { name: 'x', userId: 'someone-else' }));
   });
 
+  test('a slug must be plain lowercase words joined by dashes', async () => {
+    const make = (slug) => addDoc(collection(google('u1'), 'stages'), { name: 'x', userId: 'u1', slug });
+    await assertSucceeds(make('castle-of-doom-2'));
+    for (const bad of ['../../index', 'Castle', 'a--b', '-a', 'a/b', 'a'.repeat(61), 7]) {
+      await assertFails(make(bad));
+    }
+    await assertSucceeds(updateDoc(doc(google(AUTHOR), 'stages', STAGE), { slug: 'castle' }));
+    await assertFails(updateDoc(doc(google(AUTHOR), 'stages', STAGE), { slug: '../x' }));
+  });
+
   test('an anonymous rater cannot create stages', async () => {
     await assertFails(addDoc(collection(anonymous('anon'), 'stages'), { name: 'x', userId: 'anon' }));
   });
@@ -267,6 +277,53 @@ describe('author identity on stages', () => {
       await updateDoc(doc(ctx.firestore(), 'stages', STAGE), { userEmail: 'a@b.c', userName: 'Ane Etxeberria' });
     });
     await assertSucceeds(vote(anonymous('anon-1'), 'anon-1', 5));
+  });
+});
+
+describe('bell comments', () => {
+  const comments = (db, stageId = STAGE) => collection(db, 'stages', stageId, 'comments');
+  const comment = (uid, extra = {}) => ({
+    userId: uid, authorInitials: 'AE', attempts: 7, createdAt: serverTimestamp(), ...extra,
+  });
+
+  test('a Google player can post their result, and anyone can read it', async () => {
+    const ref = await assertSucceeds(addDoc(comments(google('u1')), comment('u1')));
+    await assertSucceeds(getDoc(doc(nobody(), 'stages', STAGE, 'comments', ref.id)));
+  });
+
+  test('with their own handle, never someone else\'s', async () => {
+    await claim(google('u1'), 'u1', 'pello');
+    await claim(google('u2'), 'u2', 'josu');
+    await assertSucceeds(addDoc(comments(google('u1')), comment('u1', { authorHandle: 'pello' })));
+    await assertFails(addDoc(comments(google('u1')), comment('u1', { authorHandle: 'josu' })));
+    await assertFails(addDoc(comments(google('u3')), comment('u3', { authorHandle: 'ghost' })));
+  });
+
+  test('not as someone else, not anonymous, not signed out', async () => {
+    await assertFails(addDoc(comments(google('u1')), comment('u2')));
+    await assertFails(addDoc(comments(anonymous('anon')), comment('anon')));
+    await assertFails(addDoc(comments(nobody()), comment('x')));
+  });
+
+  test('attempts must be a whole number from 1, and nothing else is stored', async () => {
+    const db = google('u1');
+    for (const attempts of [0, -3, 2.5, '7', 100001]) {
+      await assertFails(addDoc(comments(db), comment('u1', { attempts })));
+    }
+    await assertFails(addDoc(comments(db), comment('u1', { text: 'spam' })));
+    await assertFails(addDoc(comments(db), comment('u1', { userName: 'Ane Etxeberria' })));
+    await assertFails(addDoc(comments(db), comment('u1', { createdAt: new Date(0) })));
+  });
+
+  test('only on a stage that exists', async () => {
+    await assertFails(addDoc(comments(google('u1'), 'no-such-stage'), comment('u1')));
+  });
+
+  test('never edited; only the poster can delete it', async () => {
+    const ref = await addDoc(comments(google('u1')), comment('u1'));
+    await assertFails(updateDoc(doc(google('u1'), 'stages', STAGE, 'comments', ref.id), { attempts: 1 }));
+    await assertFails(deleteDoc(doc(google('u2'), 'stages', STAGE, 'comments', ref.id)));
+    await assertSucceeds(deleteDoc(doc(google('u1'), 'stages', STAGE, 'comments', ref.id)));
   });
 });
 

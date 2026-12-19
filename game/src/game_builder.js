@@ -19,7 +19,10 @@ import {
   TILE,
   PLAYFIELD
 } from "./layout";
-import { serializeStage, writeStage, DRAFT_KEY } from "./stage_io";
+import {
+  serializeStage, writeStage, tagDraft, editedStageId, savePath, DRAFT_KEY,
+  hasGravity, placedElements, withGravity
+} from "./stage_io";
 import {
   PALETTE,
   paletteByName,
@@ -54,7 +57,10 @@ export default class GameBuilder extends Phaser.Scene {
     init (data) {
       this.name = data.name;
       this.number = data.number;
-      this.customBricks = data.customBricks || [];
+      // The gravity setting arrives in the same list as the elements. Split it
+      // out here, so the rest of the editor only ever sees real elements.
+      this.gravityOn = hasGravity(data.customBricks || []);
+      this.customBricks = placedElements(data.customBricks || []);
   }
 
     preload () {
@@ -114,7 +120,7 @@ export default class GameBuilder extends Phaser.Scene {
 
     addBall(x, y) {
       // Preview only: the ball is thrown in the play test, never while building.
-      this.ball = new Ball(this, x, y, { preview: true });
+      this.ball = new Ball(this, x, y, { preview: true, gravity: this.gravityOn });
     }
 
     showTutorial () {
@@ -260,10 +266,29 @@ export default class GameBuilder extends Phaser.Scene {
       this.showMessage("Stage cleared");
     }
 
-    // Save / play / exit: a column in the right gutter, outside the walls.
+    get gravityLabel () {
+      return `Gravity: ${this.gravityOn ? "on" : "off"}`;
+    }
+
+    toggleGravity () {
+      this.gravityOn = !this.gravityOn;
+      this.gravityButton.setTexture(this.gravityOn ? "gravity_on" : "gravity_off");
+      this.gravityButton.descriptionText.setText(this.gravityLabel);
+      this.showMessage(this.gravityLabel);
+
+      // The ball hangs differently without gravity, so redraw its preview.
+      const placedBall = this.bricks.find((brick) => brick.name === "fireball");
+      if (placedBall && this.ball) {
+        this.ball.destroy();
+        this.addBall(placedBall.x, placedBall.y);
+      }
+    }
+
+    // Gravity / save / play / exit: a column in the right gutter, outside the walls.
     addActionButtons () {
       const actions = [
-        { name: "save", description: "Save stage", action: this.saveScene.bind(this) },
+        { name: "gravity", texture: this.gravityOn ? "gravity_on" : "gravity_off", description: this.gravityLabel, action: this.toggleGravity.bind(this) },
+        { name: "save", description: editedStageId() ? "Save changes" : "Save stage", action: this.saveScene.bind(this) },
         { name: "play", description: "Play stage", action: this.startScene.bind(this) },
         { name: "back", description: "Exit editor", action: this.exitScene.bind(this) },
       ];
@@ -274,11 +299,12 @@ export default class GameBuilder extends Phaser.Scene {
         this,
         RIGHT_COLUMN_X,
         top + (i * ACTION_SPACING),
-        action.name,
+        action.texture || action.name,
         action.description,
         action.action,
         { tooltipSide: "left" }
       ).setOrigin(0.5).setScrollFactor(0));
+      this.gravityButton = this.actionButtons[actions.findIndex(({ name }) => name === "gravity")];
     }
 
     // Returning from a play test restarts this scene with the stage's elements
@@ -524,7 +550,7 @@ export default class GameBuilder extends Phaser.Scene {
   // The storage format for a stage: map coordinates, not canvas coordinates,
   // so a stage saved today still loads if the UI gutters are ever resized.
   get exportedMap () {
-    return serializeStage(this.bricks);
+    return serializeStage(withGravity(this.bricks, this.gravityOn));
   }
 
   canBuild(brickType) {
@@ -542,14 +568,18 @@ export default class GameBuilder extends Phaser.Scene {
       return;
     }
 
-    if (!writeStage(DRAFT_KEY, this.bricks)) {
+    if (!writeStage(DRAFT_KEY, withGravity(this.bricks, this.gravityOn))) {
       this.showMessage("Could not save: browser storage is unavailable")
       return;
     }
 
+    // Opened on a stored stage: hand its id back so the site updates it.
+    const stageId = editedStageId();
+    tagDraft(stageId);
+
     this.showMessage("Map saved successfully!");
     if (window.parent && window.parent !== window) {
-      window.parent.location.href = '/save';
+      window.parent.location.href = savePath(stageId);
     }
   }
 
@@ -586,7 +616,10 @@ export default class GameBuilder extends Phaser.Scene {
       return;
     }
 
-    let customBricks = this.bricks.concat(this.customBricks).filter(brick => brick !== null)
+    const customBricks = withGravity(
+      this.bricks.concat(this.customBricks).filter(brick => brick !== null),
+      this.gravityOn
+    );
 
     this.time.delayedCall(1000, () => {
       this.sound.stopAll();

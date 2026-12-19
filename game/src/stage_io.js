@@ -14,8 +14,27 @@ import { fromMapX, fromMapY, toMapX, toMapY } from './layout.js';
 // kept so drafts already in a browser keep working.
 export const DRAFT_KEY = 'currentMap';
 
+// The id of the stored stage the draft belongs to, or absent for a brand-new
+// one. The draft is a single shared slot, so without this an old tab or the
+// browser's back button could pair one stage's id with another's layout, and
+// "Update stage" would overwrite the wrong thing.
+export const DRAFT_STAGE_KEY = 'txokas:draftStage';
+
 // A stored stage the site has asked the game to play.
 export const PLAY_KEY = 'txokas:playMap';
+
+// How many attempts the player has already made at that stage, so the number the
+// game shows after a miss is the same one the page shows under it.
+export const PLAY_ATTEMPTS_KEY = 'txokas:playAttempts';
+
+export const readAttempts = () => {
+  try {
+    const n = Number.parseInt(localStorage.getItem(PLAY_ATTEMPTS_KEY), 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+};
 
 // Canvas coordinates -> the stored form.
 export const serializeStage = (bricks = []) =>
@@ -67,6 +86,23 @@ export const parseStage = (raw) => {
   }, []);
 };
 
+// Gravity is a property of the whole stage, but a stage is stored as a plain
+// list of elements. It travels as one extra entry with this name, only when
+// gravity is OFF, so every stage saved before the setting existed keeps it on.
+// It is not something to draw or count: use placedElements() for that.
+export const GRAVITY_OFF = 'gravity:off';
+
+export const hasGravity = (bricks = []) =>
+  !bricks.some((brick) => brick?.name === GRAVITY_OFF);
+
+export const placedElements = (bricks = []) =>
+  bricks.filter((brick) => brick?.name !== GRAVITY_OFF);
+
+export const withGravity = (bricks, gravityOn) =>
+  (gravityOn
+    ? placedElements(bricks)
+    : [...placedElements(bricks), { x: fromMapX(0), y: fromMapY(0), name: GRAVITY_OFF }]);
+
 // localStorage access is wrapped: it throws in private mode and with site data
 // blocked, and an unplayable stage is better than a scene that fails to boot.
 export const readStage = (key) => {
@@ -87,3 +123,45 @@ export const writeStage = (key, bricks) => {
     return false;
   }
 };
+
+// Record which stored stage (if any) the draft is an edit of.
+export const tagDraft = (stageId) => {
+  try {
+    if (stageId) window.localStorage.setItem(DRAFT_STAGE_KEY, stageId);
+    else window.localStorage.removeItem(DRAFT_STAGE_KEY);
+  } catch (error) {
+    console.warn('Could not record which stage is being edited:', error);
+  }
+};
+
+// The stored stage the draft is an edit of, or null for a new stage.
+export const draftStageId = () => {
+  try {
+    return window.localStorage.getItem(DRAFT_STAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+};
+
+// The raw draft, but only if it is an edit of this stored stage.
+export const draftFor = (stageId) => {
+  try {
+    return stageId && window.localStorage.getItem(DRAFT_STAGE_KEY) === stageId
+      ? window.localStorage.getItem(DRAFT_KEY)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+// The stored stage the editor was opened on (?builder&draft&stage=<id>).
+export const editedStageId = (search = globalThis.location?.search ?? '') =>
+  new URLSearchParams(search).get('stage') || null;
+
+// Site pages. An edit of a stored stage keeps its id all the way round, which
+// is what makes saving update it instead of creating another one.
+export const editorPath = (stageId) =>
+  `/build?continue=1${stageId ? `&stage=${encodeURIComponent(stageId)}` : ''}`;
+
+export const savePath = (stageId) =>
+  (stageId ? `/save/${encodeURIComponent(stageId)}?draft=1` : '/save');

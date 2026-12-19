@@ -28,7 +28,6 @@ The site embeds the game in an `<iframe>`.
     BuildPage.jsx        Game in builder mode (?builder) + MyStageList
     SaveBuildPage.jsx    Reads localStorage "currentMap" -> AddStageForm
     AddStageForm.jsx     Writes a doc to Firestore `stages`
-    StageList.jsx        All stages (NOT mounted anywhere)
     MyStageList.jsx      Current user's stages + delete
     NavBar / Footer / AboutPage
     Login / Register / Logout / GoogleLogin / AuthStatus   (NOT mounted in App)
@@ -56,6 +55,7 @@ game/                    Phaser game — its own npm project, own vite/eslint/ba
     transition.js  outro.js
     ball.js bat.js rotator.js spike.js spring.js platform.js exit.js
     custom_brick.js brick_button.js sprite_button.js
+    solid_tiles.js          Joins flush wall tiles into single Matter bodies
     matter_gravity_fix.js   Local plugin fixing Matter per-body gravity
   assets/                Source assets: images, maps (Tiled JSON), sounds, fonts
   package.json           ALSO doubles as an NW.js manifest (window/chromium-args)
@@ -147,6 +147,7 @@ is the only thing that builds it:
 | `/game/index.html` | fixed training stages, from stage 0 |
 | `?builder` | editor, empty |
 | `?builder&draft` | editor, resuming the stage in `DRAFT_KEY` |
+| `?builder&draft&stage=<id>` | same, as an edit of that stored stage |
 | `?play` | the stored stage in `PLAY_KEY`, flagged `standalone` |
 
 `standalone` matters: the in-game back button normally wakes the sleeping
@@ -169,7 +170,7 @@ the same document `setMuted`/`setVolume` dispatch `txokas:audio` instead.
 `onAudioSettingsChange` listens to both.
 
 In the game, the control is the `hud` scene (`game/src/hud.js`), drawn at the
-bottom of the right gutter. The bootloader `launch`es it once and nothing stops
+right end of the control bar under the map. The bootloader `launch`es it once and nothing stops
 it. It is **last in init.js's scene list**, which keeps it drawn and hit-tested
 above every other scene: clicks on it do not reach the scene below (the splash
 and outro start the game on any click). It sets Phaser's **global**
@@ -322,6 +323,80 @@ Two bugs that produced this, both worth not repeating:
   `rateStage.js`, because on macOS's case-insensitive filesystem it collides with
   `RateStage.jsx` and the Vite build fails to resolve the import.
 
+### Legal page (`/legal`)
+Spanish law requires a legal notice (LSSI-CE art. 10), a privacy policy
+(RGPD/LOPDGDD) and a cookie policy. All three are on `src/LegalPage.jsx`
+(`#notice`, `#privacy`, `#cookies`), linked from the footer next to About;
+`/privacy` and `/cookies` redirect there. **Currently hidden**:
+`LEGAL_PAGE_VISIBLE = false` in `src/legalInfo.js` removes the footer link and
+all three routes; a test refuses `true` while owner details are missing. The owner's details (name, NIF,
+address, contact email) live in `src/legalInfo.js`; any left `null` render as a
+red "[pending: …]" marker, and the Jest run warns about them.
+
+The policy describes what the site really does: Google sign-in data in
+Firebase Auth, public stages/initials/handles, ratings, the stage_opens/attempts
+stats, reCAPTCHA/App Check, Hosting logs, Google Fonts, and only strictly
+necessary storage (hence no cookie banner). **Adding a tracker, analytics
+cookies, a new Firebase product or new personal data means updating that page**,
+and a non-essential cookie would also need a consent banner.
+
+### Attempts and bell-ringer comments (`/play/:id`)
+The game posts one `stage:attempt` message per attempt, only for stored stages
+(`?play`, i.e. custom stages; training stages never report). `PlayPage`:
+
+- counts them in **localStorage per stage** (`src/attemptCounter.js`,
+  `txokas.attempts.<stageId>`), shown live as "Attempts: N" under the game.
+  It survives reloads, so "attempts until the bell" means all of them; the
+  successful attempt counts (first try = 1).
+- the game shows "ATTEMPTS N" in the middle of the map as the stage restarts
+  after a miss (`showAttempts` in `celebration.js`), training stages included,
+  and keeps the count in the control bar beside the volume (`hud.js`).
+  It keeps its own count in the registry (`attempts`, reset by the bell); for
+  a stored stage `PlayPage` hands it the starting number in
+  `PLAY_ATTEMPTS_KEY`, so it matches the number under the game.
+- when an attempt is `completed` (bell hit): resets the counter and, for a
+  signed-in Google user, writes `stages/{id}/comments/{auto} = { userId,
+  authorInitials, authorHandle?, attempts, createdAt }` (`src/commentsApi.js`,
+  with `verifyHuman()` first). Signed-out players get "sign in to get on the
+  list" and nothing is written.
+- lists the latest 20 under the "Bell ringers" panel (`StageComments.jsx`),
+  with handle or initials (`AuthorLabel`, same as stage authors), "on the first
+  try / after N attempts" and the date.
+
+Rules: public read; create only as yourself (Google, not anonymous), only
+those keys, `attempts` an int 1–100000, `createdAt == request.time`, the
+stage must exist, and `authorHandle` must be your current handle. No updates;
+the poster may delete. There is no free text to moderate. A determined player
+can still post a made-up attempt count straight to the API (App Check makes
+that harder, not impossible): treat the numbers as for fun, not as a
+leaderboard to trust.
+
+### Moving between stages, and rating when the bell rings
+`src/stagePicker.js` loads the latest published stages (the same list as the
+"Play latest" gallery) and `pickRandomStage(stages, excludeId)` picks a
+playable one other than the current. Used by:
+
+- the gallery's "Play a random one" button;
+- the play page's "Another stage" button (top right, in the page head, shown
+  even while the stage loads or if it fails);
+- `BellModal.jsx`, opened when the bell rings: attempts, star rating
+  (`rateStage`, as in `RateStage`), then **rating moves on to a random other
+  stage** after a short thanks. "Skip, play another" moves on without rating;
+  "Stay on this stage" or Esc closes it. Authors get no stars for their own
+  stage. A native `<dialog>` with `showModal()` (jsdom lacks it, so the code
+  falls back to the `open` attribute).
+
+When the bell rings the game reports the attempt at once, shows "HIT!" with
+bursting stars (`game/src/celebration.js`) and fades out after `CELEBRATION_MS`.
+The page opens `BellModal` `BELL_DIALOG_DELAY` (500 ms) after the report. During
+the celebration `bellRung` blocks `restartScene()`: the ball is still moving and
+its 3 second limit can run out.
+
+The play page loads the list once per visit (`latestStagesOnce`). Moving to
+another stage stays on the same `PlayPage` instance, so the load effect resets
+the status to `loading` and the game is rendered with `key={id}`: the iframe
+must remount to boot the newly stored stage, or it keeps playing the old one.
+
 ### Profiles, handles and author privacy
 - **Nobody's Google name, photo or email is shown or stored publicly.** The
   header chip shows initials (`initialsOf`, first + last word; email → local
@@ -339,7 +414,11 @@ Two bugs that produced this, both worth not repeating:
   docs with `getAfter`, so a handle can't be double-held or left orphaned. Old
   handles are released on change.
 - **Handles are URLs:** `txokas.com/<handle>` via the catch-all `/:handle` route
-  (`UserPage`, published stages only). Static routes always win; `RESERVED` in
+  (`UserPage`). Visitors see published stages only; the owner also sees
+  unpublished ones, with a badge and Play / Edit / Delete on each card. That
+  filter is cosmetic: the rules let anyone read any stage. `/profile` (handle
+  settings, where the header avatar links) lists your stages with
+  `MyStageList`, so players without a handle can reach them too. Static routes always win; `RESERVED` in
   `src/handles.js` keeps handles off route names. **Adding a route? Add its
   first segment to `RESERVED` and to `reservedHandles()` in firestore.rules** —
   `handles.test.js` fails if the two lists drift.
@@ -356,7 +435,7 @@ analytics). It used to be a deny-all placeholder while the live rules were
 edited in the console. **Before deploying it, diff against the console rules**
 in case the live ones grew something not recorded here.
 
-- Tested against the emulator: `npm run test:rules` (29 tests in
+- Tested against the emulator: `npm run test:rules` (35 tests in
   `rules-tests/firestore.rules.spec.mjs`; Java required). Uses
   `firebase.rules-test.json` because the emulator refuses a rules file outside
   the config's directory. Plain `node:test` + `.mjs` so Jest never runs it.
@@ -450,7 +529,8 @@ cd game && npm run lint   # eslint 7 + standard, --fix, src/**/*.js test/**/*.js
 npm test                  # jest + RTL, 4 smoke tests in src/__tests__
 
 # build — ORDER MATTERS, see below
-npm run build:all         # game then site, in the right order (use this)
+npm run build:all         # game, site, then link-preview pages, in order (use this)
+npm run build:og          # link-preview pages only, into an existing dist/ (needs network)
 npm run build:game        # game only: vite build -> ../public/game + cp assets/*
 npm run build             # site only: vite build -> dist/ (copies public/, incl. game/)
 
@@ -496,6 +576,16 @@ URL even though `dist/game/` is there. The site must never reference game
 assets by `/game/...` URL: the header logo imports the bell sprite from
 `game/assets/images/bell.png` through CSS so Vite bundles it.
 
+### Browser caching after a deploy
+Firebase Hosting's default is `Cache-Control: max-age=3600` for HTML, so for
+up to an hour after a deploy browsers kept showing the old `index.html` (and
+the game's `game/index.html`), which still point at the old hashed bundles:
+"I deployed but txokas.com did not change". `firebase.json` now sends
+`no-cache` for everything: browsers keep their copy but revalidate it on every
+load (a cheap 304 via the ETag when nothing changed), so a deploy shows up on
+the next reload. Before this change, a hard reload (Cmd/Ctrl+Shift+R) was the
+workaround.
+
 ### Build-order footgun
 `game/vite.config.js` builds to `../public/game` with `emptyOutDir: true`, and
 the game's `build` script then copies `assets/*` on top. The root build copies
@@ -528,9 +618,26 @@ always build in CI (clean, requires CI before any deploy).
 
 ## 5. Editor / canvas layout
 
-The canvas is **1024x800**: the 800x800 map plus a **112px gutter on each
-side**, defined in `layout.js`. The maps have a one-tile wall all round, so the
-gutters are the only place UI can sit outside the walls.
+The canvas depends on the page, decided once at load by `layout.js` from the
+iframe's query string (`isBuilderPage()`); `layoutFor({ builder })` returns
+every constant for either mode:
+
+| Mode | Canvas | Map offset |
+|---|---|---|
+| editor (`?builder`) | **1024x864**: the 800x800 map, a **112px gutter each side**, and the 64px control bar under the map | x=112 |
+| everything else (training, `?play`) | **800x864**: the map and the control bar, no gutters, so the stage gets the whole width (phones!) | x=0 |
+
+The maps have a one-tile wall all round, so the gutters are the only place the
+editor's UI can sit outside the walls. The **control bar** (`CONTROL_BAR`) under
+the map holds the volume control at the right and, when playing, the back
+button at the left (`BACK_BUTTON`; in the editor's own play test it stays at
+the top of the left gutter).
+
+A stage built in the editor (offset 112) plays in a gutterless page (offset 0)
+because storage is in **map coordinates** (`toMapX`/`fromMapX`); never store
+or pass canvas coordinates between pages. The site imports `layout.js` too: it
+gets the gutterless layout, which is fine for the map-space helpers, and calls
+`layoutFor()` in `Game.jsx` to give the iframe each mode's proportions.
 
 - **Left gutter** — one vertical column at x=56: the 12 palette buttons (ball,
   brick, 4 spikes, bell, bat, rotator, sliding platform, rising platform,
@@ -545,7 +652,13 @@ gutters are the only place UI can sit outside the walls.
   Deliberately *not* `window.confirm`: a blocking native dialog inside the
   canvas swallows the `pointerup`, leaving Phaser's pointer stuck `isDown` and
   placing bricks as soon as the mouse re-enters the playfield.
-- **Right gutter** — save, play, exit, in a column at x=968.
+- **Right gutter** — gravity on/off, save, play, exit, in a column at x=968.
+- **Gravity** is a per-stage setting, stored as one extra entry in `mapData`,
+  `{ x: 0, y: 0, name: "gravity:off" }`, present only when it is off (older
+  stages therefore keep gravity). It is not an element: anything that draws or
+  counts elements must go through `placedElements()` (`stageElements()` already
+  does). `hasGravity()` / `withGravity()` in `stage_io.js` read and write it.
+  The scenes pass it along inside `customBricks`.
 - **Eraser** is a palette tool (`ERASER = "trash"`), not a placeable element:
   `canBuild` refuses it and `buildBlock` bails out, so clicks only delete.
   Its 32x32 icon is *generated at runtime* in `bootloader.createEraserTexture()`
@@ -663,6 +776,17 @@ an abandoned attempt at drawing the spring (`spring.js`, also unused, does the
 same thing but keeps it updated). It is now a stray tile sitting across the
 drawn coil. Either track the midpoint or hide it — needs a visual call.
 
+### Bounces
+Two things keep the ball bouncing true; both were wrong at first:
+- **The body must be a circle** (`setCircle` in `ball.js`). A Matter sprite is a
+  rectangle by default. `setCircle()` replaces the body, so it goes after
+  `setScale()` and before `setBounce()`.
+- **Flush tiles are joined** (`solid_tiles.js`). `convertTilemapLayer()` gives
+  each tile its own body, and the ball collides with the hidden corners between
+  them, flying off a flat wall at a random angle. The play scene uses
+  `addSolidTiles()` for the ground layer instead. Spikes keep one body each
+  (`isDamage`), including those some fixed stages have on the ground layer.
+
 ### Platforms
 `platform.js` is **dead code**: Arcade physics (`scene.physics`, while the game
 runs Matter) and textures `chain`/`platform2` that are never loaded. `spike.js`
@@ -686,12 +810,45 @@ Routes (`src/App.jsx`):
 | `/train` | redirect to `/` | kept for old links |
 | `/build` | `BuildPage` | editor, empty |
 | `/build?continue=1` | `BuildPage` | editor, resuming the draft |
+| `/build?continue=1&stage=<id>` | `BuildPage` | editor, editing a stored stage |
 | `/save` | `SaveBuildPage` | save the stage just built |
-| `/save/:id` | `SaveBuildPage` | edit a stored stage (same component) |
+| `/save/:id` | `SaveBuildPage` | edit a stored stage (same component); `?draft=1` = with the layout from the editor |
 | `/play/:id` | `PlayPage` | play a stored stage |
 | `/stages` | `LatestStagesPage` | the newest stages from **all** users, playable |
 | `/profile` | `ProfilePage` | choose / change your handle |
 | `/:handle` | `UserPage` | a player's public page (catch-all, so unknown paths land here) |
+| `/:handle/stage/:slug` | `StageBySlugPage` → `PlayPage` | a stage by its readable address |
+
+**Stage addresses — `src/stageUrls.js`.** `txokas.com/<handle>/stage/<slug>`.
+The slug comes from the name when a stage is first saved (`slugForSave`,
+unique among the author's stages, `-2`, `-3`…) and is **never changed after**,
+so renaming keeps shared links working. Stages saved before slugs have none:
+`slugOf()` works one out from the name, and the stage gets it stored on its next
+update; `findStageBySlug` tries stored slugs, then derived ones (oldest stage
+first), then a raw stage id. Link with `stagePath(stage)`, never a hand-built
+`/play/` URL: it falls back to `/play/<id>` when the author has no handle.
+`firestore.rules` `slugOk()` limits slugs to `^[a-z0-9]+(-[a-z0-9]+)*$`, max 60.
+
+**Sharing and link previews.** `ShareStage.jsx`: the phone's share sheet if
+there is one, copy link, X, Facebook, WhatsApp — as an open row under the game
+(`ShareStage`) and as a small icon at the left of the play page's header row
+(share + name with ellipsis | Another stage, centred; on phones Another stage
+is an icon in the right-hand corner; description and rating sit under the
+game in `.stage-info`), which opens them in a pop-up (`ShareMenu`; closes on Escape, a click
+elsewhere or picking a site). Social sites read `og:` tags without running JavaScript, and hosting
+is static (no Cloud Functions on the free plan), so `scripts/og-pages.mjs` runs
+after the site build and writes a copy of `dist/index.html` per stage with its
+own tags at `dist/<handle>/stage/<slug>/index.html` and `dist/play/<id>/index.html`,
+plus `dist/og/<id>.png` from the stage's stored thumbnail (240px square →
+`twitter:card` `summary`). Everything else, including stages saved since the
+last deploy, gets the default card from `index.html` (between the
+`og:start`/`og:end` markers, which the script needs) and
+`public/og-default.png` (1200x630). `firebase.json` has `trailingSlash: false`
+so those folders are served at the clean URL instead of redirecting to `…/`.
+The script reads stages through the public Firestore REST API; **if App Check
+is ever enforced on Firestore, that read fails** and every link falls back to
+the default card (the build still succeeds). The pure parts (`pageFor`,
+`addressesOf`, which refuses unsafe path segments) live in `src/ogPages.js`.
 
 **Arcade theme — `src/pixel.css`.** Imported *last* in `App.jsx`, so it
 overrides `index.css`/`App.css` by order, not `!important`. It sets the
@@ -812,16 +969,52 @@ so neither the gutters nor any `Scale.FIT` letterboxing reads as a different
 surface. Remember this file is the game's vite entry point, so the built
 `public/game/index.html` inherits whatever it says.
 
-**Mobile sizing.** The iframe's `width="1024" height="800"` attributes are only
-the desktop size. `.game-frame iframe` in `App.css` gives it `max-width: 100%`
-plus `height: auto; aspect-ratio: 1024 / 800`, so the height shrinks with the
-width. Without that, a phone got an 800px-tall iframe with the scaled-down game
-centred in it, below the fold. Belt and braces, the game itself only centres
+**Mobile sizing.** `Game.jsx` sets the iframe's `width`/`height` to the mode's
+canvas size and `--game-ratio` on `.game-frame`; `.game-frame iframe` in
+`App.css` uses `aspect-ratio: var(--game-ratio)` with `height: auto`, so the
+height follows the width. Without that, a phone got a full-height iframe with
+the scaled-down game centred in it, below the fold. On desktop its width is
+also capped from `100svh` so the whole game (taller than wide when playing)
+fits under the header. Belt and braces, the game itself only centres
 horizontally (`Scale.CENTER_HORIZONTALLY`, `#container` `align-items:
-flex-start`), so any spare height falls below the canvas, never above it. If
-the canvas size in `layout.js` changes, update the aspect ratio too.
+flex-start`), so any spare height falls below the canvas, never above it.
 
-`MyStageList.jsx` gives each stage **Play / Edit / Delete**. Delete arms in
+The game has **no frame** (no border, padding or panel outline): the canvas
+background is the page's `--ink`, so it sits straight on the page. At ≤640px
+`.game-frame` breaks out of `#root`'s side padding (`width: 100vw; margin:
+calc(50% - 50vw)`) so the game is edge to edge on phones; `body { overflow-x:
+clip }` in the same media query stops a scrollbar from causing a sideways
+scroll.
+
+**Placed spikes need their properties set by hand.** Phaser's `putTileAt()`
+does not copy tileset properties onto a new tile, so `addObjectsFromCustomBricks`
+assigns `getTileProperties()` itself. Without it `isDamage` is missing and spikes
+in player-made stages are harmless (they were, until December 2026).
+`onPlayerCollide` also receives non-tiles (moving platforms), which have no
+`properties`: keep the `?.`, or the game loop crashes and freezes.
+
+**Editing a stored stage keeps its id all the way round**, so saving updates it
+instead of creating another one:
+
+    /save/:id  "Open in the editor"  -> /build?continue=1&stage=<id>
+      iframe   ?builder&draft&stage=<id>
+      in-game save                   -> /save/<id>?draft=1
+
+`stage_io.js` builds these paths (`editorPath`, `savePath`, `editedStageId`).
+The draft is one shared localStorage slot, so `DRAFT_STAGE_KEY` records which
+stage it belongs to and `draftFor(id)` returns it only on a match; otherwise the
+stored layout is used. Never pair an id with `DRAFT_KEY` directly: an old tab
+could overwrite the wrong stage. Two backstops keep an edit from becoming a
+duplicate: plain `/save` redirects to `/save/<id>?draft=1` whenever the draft is
+tagged (`draftStageId()`), e.g. when a stale cached game drops the id; and
+`/build` without `&stage` clears the tag, so a fresh build is never mistaken for
+an edit. Creating a stage tags the draft with the new id. On `/save/:id`, "Update stage" replaces the
+stage and "Save as a new stage" makes an unpublished copy (named "… (copy)"
+unless renamed). Creating a stage moves to its own `/save/<newId>`, so a second
+press of save does not duplicate it.
+
+`MyStageList.jsx` shows each stage with its thumbnail (`StagePreview`) and
+**Play / Edit / Delete**. Delete arms in
 place rather than calling `window.confirm`, which browsers can suppress. Edit
 opens `/save/:id`; the stage only reaches the editor when you press "open in
 the editor" there, which writes it to `DRAFT_KEY` — so merely looking at a

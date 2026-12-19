@@ -7,9 +7,9 @@
 export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{2,19}$/;
 
 export const RESERVED = [
-  'about', 'admin', 'api', 'assets', 'build', 'game', 'help', 'login', 'logout',
-  'play', 'profile', 'save', 'settings', 'stages', 'train', 'txokas', 'u', 'user',
-  'users', 'www',
+  'about', 'admin', 'api', 'assets', 'build', 'cookies', 'game', 'help', 'legal',
+  'login', 'logout', 'play', 'privacy', 'profile', 'save', 'settings', 'stages',
+  'terms', 'train', 'txokas', 'u', 'user', 'users', 'www',
 ];
 
 // Handles are case-insensitive: stored and compared lowercase. A leading "@"

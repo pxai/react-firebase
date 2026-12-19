@@ -1,4 +1,4 @@
-import { RIGHT_COLUMN_X, CANVAS_HEIGHT } from "./layout";
+import { CONTROL_BAR } from "./layout";
 import {
   readAudioSettings,
   setMuted,
@@ -6,9 +6,12 @@ import {
   onAudioSettingsChange,
 } from "./audio_settings";
 
-// The volume control, in the bottom of the right gutter: a speaker icon that
-// toggles mute (the same setting as the site's navbar button) and a slider for
-// the level.
+// The volume control, at the right end of the control bar under the map:
+//
+//   [back]                  ATTEMPTS 3      (speaker) ====o======  70%
+//
+// The speaker toggles mute (the same setting as the site's navbar button) and
+// the slider sets the level.
 //
 // It is its own scene, launched once by the bootloader and never stopped, so it
 // survives every scene change and does not need adding to each scene. It is
@@ -16,14 +19,26 @@ import {
 // others: a click on the slider is not also a click on the game below (which,
 // on the splash and outro screens, would start the game).
 //
+// The attempts at the current stage (registry "attempts", see Game.countMiss)
+// are here too, so they stay put while the game scene fades and restarts. Only
+// shown while a stage is being played.
+//
 // The settings apply to Phaser's global sound manager, so every sound in every
 // scene follows them without the scenes knowing.
+//
+// Sized generously: on a phone the whole canvas is scaled to about half size.
 
-const TRACK_WIDTH = 80;
-const TRACK_Y = CANVAS_HEIGHT - 44;
-const SPEAKER_Y = CANVAS_HEIGHT - 88;
-const KNOB = 14;
-const HIT_HEIGHT = 32;
+const Y = CONTROL_BAR.centerY;
+const LABEL_RIGHT = CONTROL_BAR.right - 16;
+const LABEL_WIDTH = 96;           // room for "MUTED" / "100%"
+const TRACK_WIDTH = 180;
+const TRACK_RIGHT = LABEL_RIGHT - LABEL_WIDTH - 12;
+const TRACK_LEFT = TRACK_RIGHT - TRACK_WIDTH;
+const SPEAKER_X = TRACK_LEFT - 44;
+const SPEAKER_SCALE = 1.5;
+const ATTEMPTS_RIGHT = SPEAKER_X - 44;
+const KNOB = 18;
+const HIT_HEIGHT = 56;
 
 const COLOUR_ON = 0xffd166;     // the site's accent
 const COLOUR_OFF = 0x5f7a84;
@@ -37,22 +52,27 @@ export default class Hud extends Phaser.Scene {
   create () {
     this.createSpeakerTextures();
 
-    this.left = RIGHT_COLUMN_X - (TRACK_WIDTH / 2);
+    this.left = TRACK_LEFT;
 
-    this.speaker = this.add.sprite(RIGHT_COLUMN_X, SPEAKER_Y, "speaker")
+    this.speaker = this.add.sprite(SPEAKER_X, Y, "speaker")
+      .setScale(SPEAKER_SCALE)
       .setInteractive({ useHandCursor: true });
     this.speaker.on("pointerdown", () => setMuted(!this.settings.muted));
     this.speaker.on("pointerover", () => this.speaker.setTint(0x3e6875));
     this.speaker.on("pointerout", () => this.speaker.clearTint());
 
     this.track = this.add.graphics();
-    this.knob = this.add.rectangle(0, TRACK_Y, KNOB, KNOB * 1.5, COLOUR_ON)
+    this.knob = this.add.rectangle(0, Y, KNOB, KNOB * 1.5, COLOUR_ON)
       .setStrokeStyle(2, 0x0e1b21);
-    this.label = this.add.bitmapText(RIGHT_COLUMN_X, TRACK_Y + 22, "pixelFont", "", 16)
-      .setOrigin(0.5);
+    this.label = this.add.bitmapText(LABEL_RIGHT, Y, "pixelFont", "", 24)
+      .setOrigin(1, 0.5);
+
+    this.attempts = this.add.bitmapText(ATTEMPTS_RIGHT, Y, "pixelFont", "", 24)
+      .setOrigin(1, 0.5)
+      .setVisible(false);
 
     // A zone taller than the 4px track, so it is easy to grab.
-    this.hit = this.add.zone(RIGHT_COLUMN_X, TRACK_Y, TRACK_WIDTH + KNOB, HIT_HEIGHT)
+    this.hit = this.add.zone(TRACK_LEFT + (TRACK_WIDTH / 2), Y, TRACK_WIDTH + (KNOB * 2), HIT_HEIGHT)
       .setInteractive({ useHandCursor: true });
     this.dragging = false;
     this.hit.on("pointerdown", (pointer) => {
@@ -69,6 +89,12 @@ export default class Hud extends Phaser.Scene {
     const unsubscribe = onAudioSettingsChange((settings) => this.apply(settings));
     this.events.once("shutdown", unsubscribe);
     this.events.once("destroy", unsubscribe);
+  }
+
+  update () {
+    this.attempts.setVisible(this.scene.isActive("game"));
+    const text = `ATTEMPTS ${this.registry.get("attempts") || 0}`;
+    if (this.attempts.text !== text) this.attempts.setText(text);
   }
 
   volumeFromPointer (pointer) {
@@ -93,11 +119,11 @@ export default class Hud extends Phaser.Scene {
 
     this.track.clear();
     this.track.fillStyle(TRACK_COLOUR, 1);
-    this.track.fillRect(this.left, TRACK_Y - 2, TRACK_WIDTH, 4);
+    this.track.fillRect(this.left, Y - 3, TRACK_WIDTH, 6);
     this.track.fillStyle(colour, 1);
-    this.track.fillRect(this.left, TRACK_Y - 2, filled, 4);
+    this.track.fillRect(this.left, Y - 3, filled, 6);
 
-    this.knob.setPosition(this.left + filled, TRACK_Y).setFillStyle(colour);
+    this.knob.setPosition(this.left + filled, Y).setFillStyle(colour);
     this.label.setText(muted ? "MUTED" : `${Math.round(volume * 100)}%`);
   }
 

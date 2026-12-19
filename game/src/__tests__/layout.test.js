@@ -1,13 +1,60 @@
 // Canvas geometry: the button columns must stay outside the map walls, and the
 // grid helpers must agree with the tilemap the stages are drawn on.
-import * as L from '../layout.js';
+import * as Page from '../layout.js';
+import { layoutFor, isBuilderPage, MAP_WIDTH, MAP_HEIGHT, TILE, CONTROL_BAR_HEIGHT, BUILDER_GUTTER } from '../layout.js';
+
+// Most of these are about the editor, the layout with gutters.
+const L = { ...layoutFor({ builder: true }), MAP_WIDTH, MAP_HEIGHT, TILE };
+const PLAY = layoutFor({ builder: false });
+
+describe('modes', () => {
+  test('only a ?builder page gets the editor layout', () => {
+    expect(isBuilderPage('?builder')).toBe(true);
+    expect(isBuilderPage('?builder&draft')).toBe(true);
+    expect(isBuilderPage('?play')).toBe(false);
+    expect(isBuilderPage('')).toBe(false);
+  });
+
+  test('this test page (no ?builder) uses the play layout', () => {
+    expect(Page.CANVAS_WIDTH).toBe(PLAY.CANVAS_WIDTH);
+    expect(Page.MAP_OFFSET_X).toBe(0);
+  });
+
+  test('playing: no gutters, the map takes the whole width', () => {
+    expect(PLAY.GUTTER).toBe(0);
+    expect(PLAY.CANVAS_WIDTH).toBe(MAP_WIDTH);
+  });
+
+  test('both layouts have the control bar under the map', () => {
+    for (const layout of [L, PLAY]) {
+      expect(layout.CANVAS_HEIGHT).toBe(MAP_HEIGHT + CONTROL_BAR_HEIGHT);
+      expect(layout.CONTROL_BAR.top).toBe(MAP_HEIGHT);
+      expect(layout.CONTROL_BAR.left).toBe(layout.MAP_OFFSET_X);
+      expect(layout.CONTROL_BAR.right).toBe(layout.MAP_OFFSET_X + MAP_WIDTH);
+    }
+    expect(L.GUTTER).toBe(BUILDER_GUTTER);
+  });
+
+  test('the play back button sits in the bar, clear of the map', () => {
+    expect(PLAY.BACK_BUTTON.y - 16).toBeGreaterThanOrEqual(MAP_HEIGHT);
+    expect(PLAY.BACK_BUTTON.y + 16).toBeLessThanOrEqual(PLAY.CANVAS_HEIGHT);
+    expect(PLAY.isInsidePlayfield(PLAY.BACK_BUTTON.x, PLAY.BACK_BUTTON.y)).toBe(false);
+  });
+
+  test('a stage moves between the two layouts unchanged in map coordinates', () => {
+    const builderX = L.PLAYFIELD.left + (5 * TILE);
+    const stored = L.toMapX(builderX);
+    expect(PLAY.toMapX(PLAY.fromMapX(stored))).toBe(stored);
+    expect(PLAY.fromMapX(stored)).toBe(builderX - BUILDER_GUTTER);
+  });
+});
 
 const ICON = 32;
 
 describe('gutters', () => {
   test('the canvas is the map plus one gutter each side', () => {
     expect(L.CANVAS_WIDTH).toBe(L.MAP_WIDTH + (L.GUTTER * 2));
-    expect(L.CANVAS_HEIGHT).toBe(L.MAP_HEIGHT);
+    expect(L.CANVAS_HEIGHT).toBe(L.MAP_HEIGHT + CONTROL_BAR_HEIGHT);
   });
 
   test('the map is centred, so canvas centre is map centre', () => {

@@ -24,9 +24,10 @@ service cloud.firestore {
     // Keep in step with RESERVED in src/handles.js: a handle is also the URL
     // txokas.com/<handle>, so it must not shadow a route.
     function reservedHandles() {
-      return ['about', 'admin', 'api', 'assets', 'build', 'game', 'help', 'login',
-              'logout', 'play', 'profile', 'save', 'settings', 'stages', 'train',
-              'txokas', 'u', 'user', 'users', 'www'];
+      return ['about', 'admin', 'api', 'assets', 'build', 'cookies', 'game', 'help',
+              'legal', 'login', 'logout', 'play', 'privacy', 'profile', 'save',
+              'settings', 'stages', 'terms', 'train', 'txokas', 'u', 'user', 'users',
+              'www'];
     }
 
     function validHandle(handle) {
@@ -48,6 +49,17 @@ service cloud.firestore {
       return !data.keys().hasAny(['userEmail', 'userName'])
         && (!('authorHandle' in data)
             || (existsAfter(profile) && getAfter(profile).data.handle == data.authorHandle));
+    }
+
+    // The stage's readable address, txokas.com/<handle>/stage/<slug>
+    // (src/stageUrls.js). It also becomes a folder name when the link-preview
+    // pages are built (scripts/og-pages.mjs), so plain lowercase words only.
+    function slugOk() {
+      let data = request.resource.data;
+      return !('slug' in data)
+        || (data.slug is string
+            && data.slug.size() <= 60
+            && data.slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$'));
     }
 
     // Public profile: just the handle.
@@ -87,7 +99,8 @@ service cloud.firestore {
       allow create: if realUser()
                     && request.auth.uid == request.resource.data.userId
                     && !request.resource.data.keys().hasAny(ratingKeys())
-                    && authorIdentityOk();
+                    && authorIdentityOk()
+                    && slugOk();
 
       allow delete: if realUser() && request.auth.uid == resource.data.userId;
 
@@ -98,7 +111,8 @@ service cloud.firestore {
       allow update: if (realUser()
                         && request.auth.uid == resource.data.userId
                         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(ratingKeys())
-                        && authorIdentityOk())
+                        && authorIdentityOk()
+                        && slugOk())
                     || totalsMatchVote(stageId);
 
       function totalsMatchVote(stageId) {
@@ -143,6 +157,30 @@ service cloud.firestore {
         allow create: if validVote() && totalsMoveBy(request.resource.data.stars, 1);
         allow update: if validVote()
                       && totalsMoveBy(request.resource.data.stars - resource.data.stars, 0);
+      }
+
+      // "Rang the bell after N attempts", posted by the site when a signed-in
+      // player completes the stage (src/commentsApi.js). Public. No free text;
+      // the identity is the poster's own: initials, and their own current
+      // handle if they give one. Never edited; the poster may delete theirs.
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if realUser()
+                      && request.resource.data.keys().hasOnly(
+                           ['userId', 'authorInitials', 'authorHandle', 'attempts', 'createdAt'])
+                      && request.resource.data.userId == request.auth.uid
+                      && request.resource.data.authorInitials is string
+                      && request.resource.data.authorInitials.size() <= 3
+                      && request.resource.data.attempts is int
+                      && request.resource.data.attempts >= 1
+                      && request.resource.data.attempts <= 100000
+                      && request.resource.data.createdAt == request.time
+                      && exists(/databases/$(database)/documents/stages/$(stageId))
+                      && (!('authorHandle' in request.resource.data)
+                          || get(docPath('users', request.auth.uid)).data.get('handle', null)
+                               == request.resource.data.authorHandle);
+        allow update: if false;
+        allow delete: if realUser() && resource.data.userId == request.auth.uid;
       }
     }
 

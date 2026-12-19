@@ -4,7 +4,7 @@
 // the stored thumbnails (stageImage), so the two cannot disagree. It reads the
 // game's own modules, so neither can disagree with what the game builds either.
 import { parsePlacedName } from '../game/src/elements.js';
-import { parseStage } from '../game/src/stage_io.js';
+import { parseStage, placedElements } from '../game/src/stage_io.js';
 import { toMapX, toMapY } from '../game/src/layout.js';
 
 // Served from /game/assets/ in both dev (proxied to the game's dev server) and
@@ -53,7 +53,7 @@ export const spriteFor = (name) => {
 // converting back keeps the preview independent of the gutters, so it can be
 // positioned as a percentage of the 800x800 map at any display size.
 export const stageElements = (mapData) =>
-  parseStage(mapData).map((element, index) => {
+  placedElements(parseStage(mapData)).map((element, index) => {
     const { width, height } = parsePlacedName(element.name);
 
     return {

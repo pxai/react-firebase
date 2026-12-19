@@ -3,7 +3,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { CircleAlert, CircleCheck, Loader2, Star } from 'lucide-react';
 import { auth } from './firebase';
 import { myRating, rateStage } from './ratingsApi';
-import { RatingSummary, StarInput } from './StarRating';
+import { StarInput } from './StarRating';
 
 // "Rate this stage" panel under the game. Works without signing in: the first
 // vote creates an invisible anonymous session (see ratingsApi.js).
@@ -52,7 +52,7 @@ function RateStage({ stage, onRated }) {
     <section className="panel rate-panel" aria-labelledby="rate-heading">
       <div className="rate-head">
         <h2 id="rate-heading"><Star className="icon" aria-hidden="true" />Rate this stage</h2>
-        <RatingSummary stage={stage} />
+        {/* No summary here: the page head already shows it, next to the title. */}
       </div>
 
       {isAuthor ? (

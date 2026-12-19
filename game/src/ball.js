@@ -1,8 +1,18 @@
+// The art is a 16px circle drawn at double size.
+const RADIUS = 16;
+
+// Where the ball starts below its anchor, and the spring's natural length.
+// With gravity it drops in and settles against the anchor (32px radius).
+// Without it, it starts at rest, floating just clear of the anchor.
+const START_WITH_GRAVITY = 100;
+const SPRING_LENGTH = 40;
+const FLOAT_LENGTH = 56;
+
 export default class Ball {
     // `preview: true` is the editor's ball: drawn on its spring but inert. It
     // cannot be dragged or thrown, and no mouse spring is added, so clicking on
     // it while building does nothing but the usual place/delete.
-    constructor (scene, x, y, { preview = false } = {}) {
+    constructor (scene, x, y, { preview = false, gravity = true } = {}) {
         this.preview = preview;
         this.x = x;
         this.y = y;
@@ -11,15 +21,20 @@ export default class Ball {
         this.limitY = y;
         this.body1 = this.scene.matter.add.circle(x, this.limitY, 32, { isStatic: true });
 
-        this.fireball = this.scene.matter.add.sprite(x, y + 100, "fireball")//this.scene.matter.add.circle(150, 250, 16);
-        this.fireball.setBounce(1)
+        this.fireball = this.scene.matter.add.sprite(x, y + (gravity ? START_WITH_GRAVITY : FLOAT_LENGTH), "fireball")
         this.fireball.setScale(2)
+        // Without this the body is a rectangle the size of the sprite, and the
+        // ball bounces off its corners. The order matters: setCircle() replaces
+        // the body, so it must come after setScale() (which would scale it
+        // again) and before setBounce() (which it would reset).
+        this.fireball.setCircle(RADIUS)
+        this.fireball.setBounce(1)
         // Stated explicitly rather than relied on: Matter only picks
         // render.type 'spring' (the coil, instead of a straight line) because
         // this stiffness is below 0.9. Raising the stiffness would silently
         // turn the coil into a line. `visible` is what the renderer checks
         // before drawing anything at all.
-        this.spring = this.scene.matter.add.spring(this.body1, this.fireball, 40, 0.01, {
+        this.spring = this.scene.matter.add.spring(this.body1, this.fireball, gravity ? SPRING_LENGTH : FLOAT_LENGTH, 0.01, {
             render: { visible: true, type: 'spring', anchors: true }
         });
         this.springSprite = scene.add.sprite((this.body1.x + this.fireball.x) / 2, (this.body1.y + this.fireball.y) / 2, "rotator");

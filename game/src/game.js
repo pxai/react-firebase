@@ -6,14 +6,17 @@ import SpriteButton from "./sprite_button";
 import MovingPlatform from "./moving_platform";
 import {
   TILE,
-  LEFT_COLUMN_X,
+  BACK_BUTTON,
   MAP_OFFSET_X,
   MAP_OFFSET_Y,
   toTileX,
   toTileY
 } from "./layout";
 import { parsePlacedName, ROTATOR_UNIT } from "./elements";
+import { addSolidTiles } from "./solid_tiles";
+import { hasGravity } from "./stage_io";
 import { reportAttempt } from "./telemetry";
+import { celebrate, showAttempts, CELEBRATION_MS } from "./celebration";
 
 export default class Game extends Phaser.Scene {
     constructor () {
@@ -36,6 +39,7 @@ export default class Game extends Phaser.Scene {
       // rather than the editor handing a stage over. There is then no builder
       // scene to go back to.
       this.standalone = !!data.standalone;
+      this.justMissed = !!data.justMissed;
   }
 
     preload () {
@@ -50,11 +54,19 @@ export default class Game extends Phaser.Scene {
       // create() runs again and the next attempt starts here.
       this.attemptStartedAt = typeof performance !== 'undefined' ? performance.now() : null;
       this.attemptReported = false;
+      this.bellRung = false;
+      this.missCounted = false;
+      this.finishTimer = null;
+      // The fixed stages have no customBricks, so they always have gravity.
+      this.gravityOn = hasGravity(this.customBricks);
+      if (!this.gravityOn) this.matter.world.disableGravity();
       this.addPointer();
       this.addMap();
       this.addCollisions()
       this.loadAudios();
       this.showLogo();
+      // Just restarted after a miss: say how many so far.
+      if (this.justMissed) showAttempts(this, this.registry.get("attempts"));
       // this.playMusic();
         // REMOVE
       // this.input.keyboard.on("keydown-SPACE", () => this.finishScene(), this);
@@ -66,7 +78,7 @@ export default class Game extends Phaser.Scene {
     }
 
     addBall(x, y) {
-      this.ball = new Ball(this, x, y);
+      this.ball = new Ball(this, x, y, { gravity: this.gravityOn });
     }
 
     addMap() {
@@ -87,8 +99,6 @@ export default class Game extends Phaser.Scene {
       this.groundLayer.setCollisionByExclusion([-1]);
       this.damage.setCollisionByExclusion([-1]);
 
-      this.matter.world.convertTilemapLayer(this.groundLayer);
-      this.matter.world.convertTilemapLayer(this.damage);
       this.rotatorGroup = this.matter.world.nextGroup();
       this.batGroup = this.matter.world.nextGroup();
 
@@ -97,11 +107,15 @@ export default class Game extends Phaser.Scene {
       } else {
         this.addObjectsFromTiledMap();
       }
+
+      // After the custom bricks, which are tiles too.
+      addSolidTiles(this, this.groundLayer);
+      this.matter.world.convertTilemapLayer(this.damage);
   }
 
   addBackButton () {
     this.startButton = new SpriteButton(
-      this, LEFT_COLUMN_X, 48, "back", "Go back", this.goBack.bind(this), { tooltipSide: "right" }
+      this, BACK_BUTTON.x, BACK_BUTTON.y, "back", "Go back", this.goBack.bind(this), { tooltipSide: "right" }
     );
   }
 
@@ -152,7 +166,10 @@ export default class Game extends Phaser.Scene {
         const tileset = this.map.tilesets[0];
         const tileIndex = tileset.firstgid + (spriteIndex ); // Use first tile from the tileset plus the sprite index
 
-        this.map.putTileAt(tileIndex, tileX, tileY, false, this.damage);
+        const spike = this.map.putTileAt(tileIndex, tileX, tileY, false, this.damage);
+        // putTileAt() does not copy the tileset's properties onto the new tile.
+        // Without isDamage the ball just bounces off the spike.
+        if (spike) spike.properties = tileset.getTileProperties(tileIndex) || {};
       }
 
       if (name === "fireball") {
@@ -161,9 +178,7 @@ export default class Game extends Phaser.Scene {
     });
 
     this.groundLayer.setCollisionByExclusion([-1]); // refresh collisions
-    this.matter.world.convertTilemapLayer(this.groundLayer);
     this.damage.setCollisionByExclusion([-1]); // refresh collisions
-    this.matter.world.convertTilemapLayer(this.damage);
     this.addBackButton()
   }
 
@@ -233,7 +248,8 @@ export default class Game extends Phaser.Scene {
 
       // Check the tile property set in Tiled (you could also just check the index if you aren't using
       // Tiled in your game)
-      if (tile.properties.isDamage) {
+      // Sliding/rising platforms are not tiles and have no `properties`.
+      if (tile.properties?.isDamage) {
         // Unsubscribe from collision events so that this logic is run only once
         this.unsubscribePlayerCollide();
         //this.player.freeze();
@@ -244,11 +260,20 @@ export default class Game extends Phaser.Scene {
     }
 
     playerHitsBell(bell) {
-      if (this.ball.readyToFire || this.ball.dragging) return;
+      // dead: it already hit a bat or a rotator and the scene is fading out.
+      if (this.ball.readyToFire || this.ball.dragging || this.ball.dead) return;
+      this.bellRung = true;
+      this.registry.set("attempts", 0);
+      // The ball keeps bouncing during the celebration; nothing it touches now
+      // may count.
+      this.unsubscribePlayerCollide();
       bell.hit();
       this.playAudio("bell")
       this.ball.dead = true;
-      this.finishScene();
+      // At once, not when the scene ends: the site times its dialog from this.
+      this.recordAttempt(true)
+      celebrate(this);
+      this.finishTimer = this.time.delayedCall(CELEBRATION_MS, () => this.finishScene());
     }
 
     playerHitsRotator(rotator) {
@@ -301,6 +326,9 @@ export default class Game extends Phaser.Scene {
     }
 
     restartScene() {
+      // The ball's 3 second limit can run out during the celebration.
+      if (this.bellRung) return;
+      this.countMiss();
       this.recordAttempt(false)
       this.playAudio("hit")
       this.cameras.main.shake(100);
@@ -311,15 +339,18 @@ export default class Game extends Phaser.Scene {
           this.scene.start("game", {
             number: 'template',
             customBricks: this.customBricks,
-            standalone: this.standalone
+            standalone: this.standalone,
+            justMissed: true
           });
           return;
         }
-        this.scene.start("game", { number: this.number})
+        this.scene.start("game", { number: this.number, justMissed: true })
       });
     }
 
     goBack() {
+      this.finishTimer?.remove();
+      this.registry.set("attempts", 0);
       this.cameras.main.fade(250, 0, 0, 0);
       this.updateTries()
       this.cameras.main.once("camerafadeoutcomplete", () => {
@@ -345,7 +376,6 @@ export default class Game extends Phaser.Scene {
     }
 
     finishScene () {
-      this.recordAttempt(true)
       this.cameras.main.fade(250, 0, 0, 0);
       this.cameras.main.once("camerafadeoutcomplete", () => {
         if (this.number === 'template') {
@@ -363,6 +393,14 @@ export default class Game extends Phaser.Scene {
         else
           this.scene.start("game", { number: this.number});
       });
+    }
+
+    // Misses at this stage since the bell last rang. Once per attempt: the ball
+    // can hit a second bat while the scene is already fading out.
+    countMiss () {
+      if (this.missCounted) return;
+      this.missCounted = true;
+      this.registry.set("attempts", (this.registry.get("attempts") || 0) + 1);
     }
 
     updateTries (points = 1) {

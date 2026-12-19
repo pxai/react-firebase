@@ -62,7 +62,6 @@ button:not(.star-button),
 .button-link,
 .panel,
 .stage-card,
-.game-frame,
 .user-chip,
 .badge {
   border: none;
@@ -204,8 +203,7 @@ button.primary.sign-in:hover {
 /* --- panels, cards, fields ------------------------------------------------ */
 
 .panel,
-.stage-card,
-.game-frame {
+.stage-card {
   --edge: var(--ink-line);
   margin-left: var(--px);
   margin-right: var(--px);
@@ -376,4 +374,148 @@ a.author {
 .mute-button.is-muted {
   background-color: var(--ink-line);
   color: var(--accent);
+}
+
+/* --- footer & legal page ---------------------------------------------------- */
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.6em;
+}
+
+/* Long legal prose in the arcade font is unreadable, so the body text of this
+ * one page uses the system font; headings keep the theme. */
+.legal {
+  max-width: 760px;
+}
+
+.legal p,
+.legal li,
+.legal dd {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.legal h2 {
+  margin-top: 2.2em;
+}
+
+/* #notice / #privacy / #cookies: land below the fixed header, not under it. */
+.legal section[id] {
+  scroll-margin-top: calc(var(--bar-height) + 8px);
+}
+
+.legal h3 {
+  margin-top: 1.6em;
+  font-size: 11px;
+}
+
+.legal dt {
+  margin-top: 1.2em;
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.legal dd {
+  margin: 0.4em 0 0;
+}
+
+.legal-updated {
+  color: var(--text-dim);
+}
+
+.legal-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.6em;
+  font-size: 10px;
+}
+
+.legal-pending {
+  background: #ff6b6b;
+  color: var(--ink);
+  padding: 0 0.3em;
+}
+
+/* --- play page: attempts and bell ringers --------------------------------- */
+
+.attempt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em 1.6em;
+  margin: -8px 0 20px;
+  font-size: 11px;
+}
+
+.attempt-bar .status {
+  margin: 0;
+}
+
+.comments-panel {
+  margin-top: 20px;
+}
+
+.comment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.comment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3em 0.6em;
+  padding: 10px 0;
+  border-top: 1px solid var(--ink-line);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.comment:first-child {
+  border-top: none;
+}
+
+.comment-date {
+  margin-left: auto;
+  color: var(--text-dim);
+}
+
+/* --- bell modal ------------------------------------------------------------ */
+
+.bell-modal {
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px;
+  color: var(--text);
+  background: var(--ink-soft, #16262d);
+  --edge: var(--accent);
+}
+
+.bell-modal::backdrop {
+  background: rgba(8, 16, 20, 0.75);
+}
+
+.bell-modal h2 {
+  margin-top: 0;
+  color: var(--accent);
+}
+
+.bell-modal-attempts {
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.bell-modal .star-input {
+  margin: 8px 0 4px;
+}
+
+.bell-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
 }

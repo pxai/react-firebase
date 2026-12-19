@@ -39,32 +39,52 @@
 
 /* --- the game frame -------------------------------------------------------- */
 
-/* The canvas is 1024x800 and letterboxes itself; this keeps the surround the
- * same colour as the game instead of a bright page behind it. */
+/* No frame: the game's background is the page's --ink, so it sits straight
+ * on the page. */
 .game-frame {
-  background: var(--ink);
-  border: 1px solid var(--ink-line);
-  border-radius: 12px;
-  padding: 8px;
-  margin: 0 auto 20px;
-  width: fit-content;
-  max-width: 100%;
+  display: flex;
+  justify-content: center;
+  margin: 0 0 20px;
   line-height: 0;
-  overflow: hidden;
 }
 
-/* The width/height attributes are the desktop size. On a narrow screen only
- * the width used to shrink, leaving an 800px-tall iframe with the scaled-down
- * game floating in the middle of it (and a scroll to reach it on phones).
- * aspect-ratio makes the height follow the width. 1024x800 = the canvas,
- * game/src/layout.js. */
+/* The width/height attributes are the canvas size for the mode (Game.jsx).
+ * On a narrow screen only the width used to shrink, leaving a full-height
+ * iframe with the scaled-down game floating in it; aspect-ratio makes the
+ * height follow the width.
+ *
+ * On desktop the width is also capped so the whole game fits under the header
+ * without scrolling: the canvas is taller than it is wide when playing. */
 .game-frame iframe {
   display: block;
   border: none;
   width: 1024px;
-  max-width: 100%;
+  /* 120px: #root's top padding, the page heading and a little air below. */
+  max-width: min(100%, calc((100svh - var(--bar-height) - 120px) * var(--game-ratio, 1)));
   height: auto;
-  aspect-ratio: 1024 / 800;
+  aspect-ratio: var(--game-ratio, 1);
+}
+
+/* Phones: edge to edge. The game breaks out of #root's side padding and takes
+ * the whole viewport width; aspect-ratio above keeps its proportions. */
+@media (max-width: 640px) {
+  .game-frame {
+    width: 100vw;
+    max-width: none;
+    margin-left: calc(50% - 50vw);
+    margin-right: calc(50% - 50vw);
+  }
+
+  .game-frame iframe {
+    width: 100%;
+    max-width: none;
+  }
+
+  /* 100vw includes a classic scrollbar where there is one (a narrow desktop
+   * window); clip the few pixels instead of allowing a sideways scroll. */
+  body {
+    overflow-x: clip;
+  }
 }
 
 /* --- save page ------------------------------------------------------------- */
@@ -126,6 +146,16 @@
 .status.is-ok {
   border-color: var(--ok);
   color: #cdf3e0;
+}
+
+/* "You are editing a saved stage": stands out without reading as an error. */
+.status.edit-notice {
+  border-color: var(--accent);
+  margin-bottom: 16px;
+}
+
+.save-choice {
+  margin-top: 12px;
 }
 
 /* --- stage preview --------------------------------------------------------- */
@@ -328,6 +358,21 @@ h2 .icon {
   overflow-wrap: anywhere;
 }
 
+/* A player's own cards hold three buttons; everyone else's, one wide Play. */
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.card-actions button {
+  flex: 1 1 auto;
+}
+
+.card-actions .sub {
+  flex-basis: 100%;
+}
+
 /* --- stage list ------------------------------------------------------------ */
 
 .stage-list {
@@ -348,6 +393,25 @@ h2 .icon {
   background: var(--ink);
   border: 1px solid var(--ink-line);
   border-radius: 10px;
+}
+
+/* Thumbnail and text stay side by side; the buttons wrap below when narrow. */
+.stage-row-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.stage-row-thumb {
+  flex: none;
+  width: 96px;
+}
+
+.stage-row-thumb .stage-preview.is-empty {
+  font-size: 0.7rem;
+  text-align: center;
 }
 
 .stage-row .meta {
@@ -588,4 +652,109 @@ h2 .icon {
 
 .star-button:disabled {
   opacity: 0.6;
+}
+
+/* Share buttons on the play page (ShareStage.jsx). */
+.share-stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.share-stage .share-label {
+  margin-right: 0.25rem;
+}
+
+/* Play page header: one line, share + name | Another stage | (empty). The
+   outer columns are equal, so the middle one stays centred over the game. */
+.play-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.play-head .play-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.play-head h1 {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+}
+
+.play-head .play-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+/* Phones: Another stage goes to the right-hand corner instead of the
+   middle, as just its icon, so the name gets the rest of the row. */
+@media (max-width: 640px) {
+  .play-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .play-head .play-spacer,
+  .play-head .wide-only {
+    display: none;
+  }
+}
+
+/* Description and rating, under the game like the attempts bar. */
+.stage-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em 1.6em;
+  margin: -8px 0 10px;
+  text-align: center;
+}
+
+.stage-info .stage-description {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.stage-info + .attempt-bar {
+  margin-top: 0;
+}
+
+.share-menu {
+  position: relative;
+}
+
+.share-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 170px;
+  padding: 10px;
+  background: var(--ink-soft);
+  border: 1px solid var(--ink-line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.share-popover > * {
+  justify-content: center;
+  text-align: center;
 }

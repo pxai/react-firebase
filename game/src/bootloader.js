@@ -1,4 +1,4 @@
-import { readStage, DRAFT_KEY, PLAY_KEY } from "./stage_io";
+import { readStage, readAttempts, DRAFT_KEY, PLAY_KEY } from "./stage_io";
 
 export default class Bootloader extends Phaser.Scene {
     constructor () {
@@ -9,6 +9,7 @@ export default class Bootloader extends Phaser.Scene {
         this.createBars();
         this.createEraserTexture();
         this.createClearAllTexture();
+        this.createGravityTextures();
         this.load.on(
             "progress",
             function (value) {
@@ -31,6 +32,7 @@ export default class Bootloader extends Phaser.Scene {
 
             // ?play — play a stage the site put in localStorage for us.
             if (params.has("play")) {
+                this.registry.set("attempts", readAttempts());
                 this.scene.start("game", {
                     number: 'template',
                     customBricks: readStage(PLAY_KEY),
@@ -87,6 +89,8 @@ export default class Bootloader extends Phaser.Scene {
         });
 
         this.registry.set("tries", 0);
+        // Misses at the current stage (see Game.countMiss).
+        this.registry.set("attempts", 0);
     }
 
     create () {
@@ -142,6 +146,30 @@ export default class Bootloader extends Phaser.Scene {
 
         icon.generateTexture("trash_all", 32, 32);
         icon.destroy();
+    }
+
+    // The editor's gravity toggle: an arrow falling to the ground when on, a
+    // ball floating clear of it, dimmed ground, when off.
+    createGravityTextures () {
+        if (this.textures.exists("gravity_on")) return;
+
+        const on = this.make.graphics({ x: 0, y: 0, add: false });
+        on.fillStyle(0xffffff, 1);
+        on.fillRect(13, 2, 6, 13);                  // shaft
+        on.fillTriangle(6, 14, 26, 14, 16, 25);     // head
+        on.fillRect(4, 27, 24, 3);                  // ground
+        on.generateTexture("gravity_on", 32, 32);
+        on.destroy();
+
+        const off = this.make.graphics({ x: 0, y: 0, add: false });
+        off.fillStyle(0xffffff, 1);
+        off.fillCircle(16, 11, 7);                  // floating ball
+        off.fillStyle(0xffffff, 0.45);
+        off.fillRect(4, 27, 5, 3);                  // broken ground
+        off.fillRect(13, 27, 6, 3);
+        off.fillRect(23, 27, 5, 3);
+        off.generateTexture("gravity_off", 32, 32);
+        off.destroy();
     }
 
     createBars () {

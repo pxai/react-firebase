@@ -5,6 +5,15 @@ import {
   writeStage,
   DRAFT_KEY,
   PLAY_KEY,
+  tagDraft,
+  draftFor,
+  editedStageId,
+  editorPath,
+  savePath,
+  GRAVITY_OFF,
+  hasGravity,
+  placedElements,
+  withGravity,
 } from '../stage_io.js';
 import { MAP_OFFSET_X, MAP_OFFSET_Y, PLAYFIELD } from '../layout.js';
 
@@ -95,6 +104,30 @@ describe('round trip', () => {
   });
 });
 
+describe('gravity setting', () => {
+  const bell = { x: MAP_OFFSET_X + 32, y: MAP_OFFSET_Y + 32, name: 'bell' };
+
+  it('is on for stages saved before the setting existed', () => {
+    expect(hasGravity([bell])).toBe(true);
+    expect(hasGravity(undefined)).toBe(true);
+    expect(withGravity([bell], true)).toEqual([bell]);
+  });
+
+  it('survives storage when off, without counting as an element', () => {
+    const stored = parseStage(JSON.stringify(serializeStage(withGravity([bell], false))));
+
+    expect(hasGravity(stored)).toBe(false);
+    expect(placedElements(stored)).toEqual([bell]);
+  });
+
+  it('can be switched repeatedly without piling up entries', () => {
+    const off = withGravity(withGravity([bell], false), false);
+
+    expect(off.filter(({ name }) => name === GRAVITY_OFF)).toHaveLength(1);
+    expect(withGravity(off, true)).toEqual([bell]);
+  });
+});
+
 describe('localStorage access', () => {
   // Note: jsdom's `window` is not replaceable by assigning global.window, so
   // these exercise the real localStorage and spy on it.
@@ -136,5 +169,33 @@ describe('localStorage access', () => {
 
     expect(readStage(DRAFT_KEY)).toEqual([]);
     expect(writeStage(DRAFT_KEY, [])).toBe(false);
+  });
+});
+
+describe('editing a stored stage', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it('carries the stage id from the site to the editor and back', () => {
+    expect(editorPath('abc')).toBe('/build?continue=1&stage=abc');
+    expect(editedStageId('?builder&draft&stage=abc')).toBe('abc');
+    expect(savePath('abc')).toBe('/save/abc?draft=1');
+  });
+
+  it('treats a stage with no id as new', () => {
+    expect(editorPath(undefined)).toBe('/build?continue=1');
+    expect(editedStageId('?builder&draft')).toBeNull();
+    expect(savePath(null)).toBe('/save');
+  });
+
+  it('only gives the draft to the stage it belongs to', () => {
+    window.localStorage.setItem(DRAFT_KEY, '[1]');
+    expect(draftFor('abc')).toBeNull();
+
+    tagDraft('abc');
+    expect(draftFor('abc')).toBe('[1]');
+    expect(draftFor('other')).toBeNull();
+
+    tagDraft(null);
+    expect(draftFor('abc')).toBeNull();
   });
 });

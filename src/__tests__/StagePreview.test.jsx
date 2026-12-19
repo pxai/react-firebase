@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import StagePreview, { stageElements } from '../StagePreview';
-import { MAP_OFFSET_X } from '../../game/src/layout.js';
+import { BUILDER_GUTTER } from '../../game/src/layout.js';
 
 // StagePreview reads the game's own modules, so these also check that the
 // preview agrees with what the game would build from the same stage.
@@ -18,8 +18,17 @@ describe('stageElements', () => {
 
     expect(brick.x).toBe(32);
     expect(brick.y).toBe(64);
-    // Not the canvas position the game would use.
-    expect(brick.x).not.toBe(MAP_OFFSET_X + 32);
+    // Not the canvas position the editor would use.
+    expect(brick.x).not.toBe(BUILDER_GUTTER + 32);
+  });
+
+  test('does not draw or count the gravity setting', () => {
+    const floating = JSON.stringify([
+      { x: 200, y: 200, name: 'bell' },
+      { x: 0, y: 0, name: 'gravity:off' },
+    ]);
+
+    expect(stageElements(floating).map(({ name }) => name)).toEqual(['bell']);
   });
 
   test('sizes a horizontal run along its width', () => {

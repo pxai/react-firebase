@@ -83,6 +83,22 @@ describe('LatestStagesPage', () => {
     expect(await screen.findByRole('button', { name: /no layout/i })).toBeDisabled();
   });
 
+  test('offers a random stage only when there is one to play', async () => {
+    getDocs.mockResolvedValue(snapshotOf([
+      { id: 'two', name: 'Empty', mapData: null },
+      { id: 'one', name: 'Castle', mapData: '[{"x":64,"y":64,"name":"fireball"}]' },
+    ]));
+    renderPage();
+    expect(await screen.findByRole('button', { name: /Play a random one/ })).toBeInTheDocument();
+  });
+
+  test('no random button when nothing is playable', async () => {
+    getDocs.mockResolvedValue(snapshotOf([{ id: 'two', name: 'Empty', mapData: null }]));
+    renderPage();
+    await screen.findByRole('button', { name: /no layout/i });
+    expect(screen.queryByRole('button', { name: /Play a random one/ })).toBeNull();
+  });
+
   test('says so when nothing has been shared', async () => {
     getDocs.mockResolvedValue(snapshotOf([]));
 

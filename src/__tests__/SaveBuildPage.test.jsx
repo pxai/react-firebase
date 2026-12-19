@@ -4,6 +4,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import SaveBuildPage from '../SaveBuildPage';
 import { onAuthStateChanged } from 'firebase/auth';
 import { getDoc } from 'firebase/firestore';
+import { DRAFT_KEY, tagDraft } from '../../game/src/stage_io.js';
 
 jest.mock('../firebase', () => ({ auth: {}, db: {} }));
 jest.mock('firebase/auth', () => ({ onAuthStateChanged: jest.fn() }));
@@ -12,7 +13,7 @@ jest.mock('firebase/firestore', () => ({
   getDoc: jest.fn(),
 }));
 
-jest.mock('../AddStageForm', () => () => <div>EDIT FORM</div>);
+jest.mock('../AddStageForm', () => ({ mapData }) => <div>EDIT FORM<span data-testid="layout">{mapData}</span></div>);
 jest.mock('../MyStageList', () => () => <div>Your stages</div>);
 jest.mock('../StagePreview', () => {
   const StagePreview = () => <div>preview</div>;
@@ -128,5 +129,45 @@ describe('saving a newly built stage', () => {
     renderAt('/save');
 
     expect(await screen.findByText(/sign in from the top bar/i)).toBeInTheDocument();
+  });
+});
+
+describe('coming back from the editor with a changed layout', () => {
+  const changed = '[{"x":32,"y":32,"name":"bell"}]';
+
+  afterEach(() => window.localStorage.clear());
+
+  it('offers the new layout for the stage that was being edited', async () => {
+    signedInAs(OWNER);
+    window.localStorage.setItem(DRAFT_KEY, changed);
+    tagDraft('stage-1');
+
+    renderAt('/save/stage-1?draft=1');
+
+    expect((await screen.findByTestId('layout')).textContent).toBe(changed);
+    expect(screen.getByText(/layout changes are not saved yet/i)).toBeInTheDocument();
+  });
+
+  it("never puts another stage's draft into this one", async () => {
+    signedInAs(OWNER);
+    window.localStorage.setItem(DRAFT_KEY, changed);
+    tagDraft('stage-2');
+
+    renderAt('/save/stage-1?draft=1');
+
+    expect((await screen.findByTestId('layout')).textContent).toBe('[]');
+    expect(screen.queryByText(/layout changes are not saved yet/i)).not.toBeInTheDocument();
+  });
+
+  it('turns a plain /save into an update when the draft belongs to a stored stage', async () => {
+    signedInAs(OWNER);
+    window.localStorage.setItem(DRAFT_KEY, changed);
+    tagDraft('stage-1');
+
+    renderAt('/save');
+
+    expect((await screen.findByTestId('layout')).textContent).toBe(changed);
+    expect(screen.getByText(/layout changes are not saved yet/i)).toBeInTheDocument();
+    expect(getDoc).toHaveBeenCalled();
   });
 });

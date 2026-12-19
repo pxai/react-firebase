@@ -1,25 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sparkles, Play, Hammer, ArrowLeft, CircleAlert, Loader2, ImageOff } from 'lucide-react';
+import { Sparkles, Play, Hammer, ArrowLeft, CircleAlert, Loader2, ImageOff, Shuffle } from 'lucide-react';
 import './App.css';
-import { db } from './firebase';
-import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import StagePreview, { stageElements } from './StagePreview';
 import { RatingSummary } from './StarRating';
 import AuthorLabel from './AuthorLabel';
+import { loadLatestStages, pickRandomStage } from './stagePicker';
+import { stagePath } from './stageUrls';
 
-// The newest stages from everyone, as a playable gallery.
-//
-// Every stage ever saved carries `createdAt` (the original save form set it
-// too), so ordering on it will not silently drop older documents the way
-// orderBy does when the field is missing.
-const HOW_MANY = 24;
-// Unpublished stages are filtered out here rather than in the query: stages
-// saved before the `published` flag existed have no such field, and a
-// Firestore where() on it would silently drop them. Fetch extra so a few
-// unpublished ones do not leave the gallery short.
-const FETCH = HOW_MANY * 3;
-
+// The newest stages from everyone, as a playable gallery (see stagePicker.js).
 function LatestStagesPage() {
   const navigate = useNavigate();
   const [state, setState] = useState({ status: 'loading', stages: [] });
@@ -29,19 +18,9 @@ function LatestStagesPage() {
 
     const loadStages = async () => {
       try {
-        const snapshot = await getDocs(
-          query(collection(db, 'stages'), orderBy('createdAt', 'desc'), limit(FETCH))
-        );
-
+        const stages = await loadLatestStages();
         if (cancelled) return;
-
-        setState({
-          status: 'ready',
-          stages: snapshot.docs
-            .map((entry) => ({ id: entry.id, ...entry.data() }))
-            .filter((stage) => stage.published !== false)
-            .slice(0, HOW_MANY),
-        });
+        setState({ status: 'ready', stages });
       } catch (error) {
         console.error('Error loading the latest stages:', error);
         if (!cancelled) {
@@ -62,12 +41,22 @@ function LatestStagesPage() {
   }, []);
 
   const { status, stages } = state;
+  const canPickRandom = status === 'ready' && pickRandomStage(stages) !== null;
 
   return (
     <>
       <div className="page-head">
         <h1><Sparkles className="icon" aria-hidden="true" />Latest stages</h1>
         <p className="hint">Made by players. Newest first.</p>
+        {canPickRandom && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => navigate(stagePath(pickRandomStage(stages)))}
+          >
+            <Shuffle className="icon" aria-hidden="true" />Play a random one
+          </button>
+        )}
       </div>
 
       {status === 'loading' && (
@@ -124,7 +113,7 @@ function LatestStagesPage() {
                   type="button"
                   className="primary"
                   disabled={count === 0}
-                  onClick={() => navigate(`/play/${stage.id}`)}
+                  onClick={() => navigate(stagePath(stage))}
                 >
                   {count === 0
                     ? <ImageOff className="icon" aria-hidden="true" />

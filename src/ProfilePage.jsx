@@ -8,6 +8,7 @@ import { realUser } from './authUser';
 import { handleProblem, initialsOf, normalizeHandle } from './handles';
 import { claimHandle, getProfile, HandleTakenError, uidForHandle } from './profileApi';
 import GoogleLogin from './GoogleLogin';
+import MyStageList from './MyStageList';
 
 // Your own profile: choose the public handle that replaces your name on the
 // site, and that becomes your page at txokas.com/<handle>.
@@ -169,6 +170,10 @@ function ProfilePage() {
             {status.text}
           </p>
         )}
+      </div>
+
+      <div className="panel">
+        <MyStageList />
       </div>
     </>
   );

@@ -4,10 +4,11 @@ import { Play, Pencil, Trash2, X, Layers, LogIn, CircleAlert, Loader2 } from "lu
 import { collection, query, where, getDocs, deleteDoc, doc } from "firebase/firestore";
 import { db, auth } from "./firebase";
 import { onAuthStateChanged } from "firebase/auth";
-import { stageElements } from "./StagePreview";
+import StagePreview, { stageElements } from "./StagePreview";
 import { RatingSummary } from "./StarRating";
 import { realUser } from "./authUser";
 import { getProfile, refreshMyStages } from "./profileApi";
+import { stagePath } from "./stageUrls";
 
 // The signed-in user's stages, with the three things you can do to one:
 // play it, edit it, or delete it.
@@ -114,18 +115,23 @@ function MyStageList() {
 
             return (
               <li key={stage.id} className={`stage-row ${isConfirming ? "is-confirming" : ""}`}>
-                <div className="meta">
-                  <span className="name">
-                    {stage.name || "Untitled stage"}
-                    <span className={`badge ${stage.published === false ? "is-private" : "is-public"}`}>
-                      {stage.published === false ? "Not published" : "Published"}
+                <div className="stage-row-main">
+                  <div className="stage-row-thumb">
+                    <StagePreview mapData={stage.mapData} thumbnail={stage.thumbnail} />
+                  </div>
+                  <div className="meta">
+                    <span className="name">
+                      {stage.name || "Untitled stage"}
+                      <span className={`badge ${stage.published === false ? "is-private" : "is-public"}`}>
+                        {stage.published === false ? "Not published" : "Published"}
+                      </span>
                     </span>
-                  </span>
-                  <span className="sub">
-                    {count} element{count === 1 ? "" : "s"}
-                    {stage.description ? ` · ${stage.description}` : ""}
-                  </span>
-                  <RatingSummary stage={stage} />
+                    <span className="sub">
+                      {count} element{count === 1 ? "" : "s"}
+                      {stage.description ? ` · ${stage.description}` : ""}
+                    </span>
+                    <RatingSummary stage={stage} />
+                  </div>
                 </div>
 
                 {isConfirming ? (
@@ -148,7 +154,7 @@ function MyStageList() {
                   </div>
                 ) : (
                   <div className="row-actions">
-                    <button type="button" className="primary" onClick={() => navigate(`/play/${stage.id}`)}>
+                    <button type="button" className="primary" onClick={() => navigate(stagePath(stage))}>
                       <Play className="icon" aria-hidden="true" />Play
                     </button>
                     <button type="button" onClick={() => navigate(`/save/${stage.id}`)}>
