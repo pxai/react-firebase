@@ -340,6 +340,14 @@ necessary storage (hence no cookie banner). **Adding a tracker, analytics
 cookies, a new Firebase product or new personal data means updating that page**,
 and a non-essential cookie would also need a consent banner.
 
+### Buy Me a Coffee button
+The floating button is a third-party script in the root `index.html`, not a
+React component: it starts on `DOMContentLoaded`, so injecting it from an effect
+does nothing. `defer` keeps a slow CDN from delaying the app. It sets a one-day
+`visited` cookie (only because `data-message` is not empty), which is **not
+strictly necessary**: decide on consent, or empty `data-message`, before turning
+`LEGAL_PAGE_VISIBLE` on. `LegalPage.jsx` describes it.
+
 ### Attempts and bell-ringer comments (`/play/:id`)
 The game posts one `stage:attempt` message per attempt, only for stored stages
 (`?play`, i.e. custom stages; training stages never report). `PlayPage`:

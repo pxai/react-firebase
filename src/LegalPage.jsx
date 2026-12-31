@@ -167,6 +167,15 @@ function LegalPage() {
             downloads it. Legal basis: our legitimate interest in delivering the
             site (art. 6.1.f RGPD).
           </dd>
+
+          <dt>Donations</dt>
+          <dd>
+            The &quot;Buy me a coffee&quot; button is loaded from Buy Me a
+            Coffee, so your browser sends your IP address and browser details
+            to them on every page. If you open it or donate, what you enter
+            goes to them under the{" "}
+            <External href="https://www.buymeacoffee.com/privacy-policy">Buy Me a Coffee privacy policy</External>.
+          </dd>
         </dl>
         <p>
           We do not sell your data, show advertising, build advertising
@@ -175,7 +184,8 @@ function LegalPage() {
 
         <h3>Who else receives the data</h3>
         <p>
-          All of the above is stored and processed by Google (Google Ireland
+          Except for donations, handled by Buy Me a Coffee, all of the above is
+          stored and processed by Google (Google Ireland
           Limited and Google LLC) as our provider of Firebase services, under
           their data processing terms. Some of it may be processed in the United
           States; those transfers are covered by the EU–US Data Privacy
@@ -214,9 +224,9 @@ function LegalPage() {
         <h2 id="cookies-title">Cookies and local storage</h2>
         <p>
           Txokas does not use advertising, tracking or analytics cookies, so it
-          does not ask for cookie consent. It only stores what is strictly
-          necessary for the site to work, which article 22.2 of the LSSI-CE
-          exempts from consent:
+          does not ask for cookie consent. Apart from the donation button&apos;s
+          cookie, listed last, it only stores what is strictly necessary for the
+          site to work, which article 22.2 of the LSSI-CE exempts from consent:
         </p>
         <ul>
           <li>
@@ -232,6 +242,12 @@ function LegalPage() {
             <strong>Game data</strong> (your browser&apos;s local storage): the
             stage you are building, the stage you are playing, and your sound
             settings (mute and volume). It never leaves your device.
+          </li>
+          <li>
+            <strong>Donation button</strong> (cookie <code>visited</code>, one
+            day, set by the Buy Me a Coffee button): avoids showing its message
+            again on every page. Opening the button loads Buy Me a Coffee&apos;s
+            own page, which may set its own cookies.
           </li>
         </ul>
         <p>
